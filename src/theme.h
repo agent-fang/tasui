@@ -34,10 +34,10 @@ public:
     QString selection() const { return m_selection; }
     QString surface() const { return m_surface; }
     QString border() const { return m_border; }
-    int fontSizeCaption() const { return 12; }
+    int fontSizeCaption() const { return 14; }
     int fontSizeBody() const { return 14; }
-    int fontSizeHeading() const { return 16; }
-    int fontSizeTitle() const { return 20; }
+    int fontSizeHeading() const { return 14; }
+    int fontSizeTitle() const { return 14; }
     int spacing() const { return 8; }
     int controlHeight() const { return 36; }
     int radius() const { return m_radius; }

@@ -8,8 +8,8 @@ ApplicationWindow {
     id: root
 
     visible: true
-    width: 1440
-    height: 960
+    width: startupWidth
+    height: startupHeight
     title: "libTAS modified"
     color: Material.background
     font.pixelSize: theme.fontSizeBody
@@ -225,7 +225,9 @@ ApplicationWindow {
                     Label {
                         text: "点击帧回退/定位，双击切换布尔输入"
                         color: Material.hintTextColor
+                        elide: Text.ElideRight
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                     }
                     Label {
                         text: (root.state.movieFrames ?? 0) + " 帧"
@@ -245,7 +247,7 @@ ApplicationWindow {
                     }
                 }
 
-                RowLayout {
+                Flow {
                     Layout.fillWidth: true
                     Layout.leftMargin: 8
                     Layout.rightMargin: 8
@@ -253,7 +255,7 @@ ApplicationWindow {
 
                     SquareTextField {
                         id: markerText
-                        Layout.preferredWidth: 200
+                        width: 200
                         placeholderText: "标记文本"
                     }
                     SquareButton {
@@ -268,7 +270,7 @@ ApplicationWindow {
                     }
                     SquareComboBox {
                         id: markerBox
-                        Layout.preferredWidth: 240
+                        width: 240
                         model: backend.markers
                         textRole: "label"
                         displayText: count > 0 ? currentText : "跳转到标记"
@@ -279,7 +281,6 @@ ApplicationWindow {
                             backend.seek(marker.frame)
                         }
                     }
-                    Item { Layout.fillWidth: true }
                 }
 
                 Connections {
@@ -336,7 +337,6 @@ ApplicationWindow {
                                   : (column === 1 ? String(row)
                                                   : (isBoolean ? (value ? "●" : "") : String(value)))
                             color: column < 2 ? Material.hintTextColor : Material.foreground
-                            font.family: column === 1 ? "monospace" : "sans-serif"
                             font.pixelSize: theme.fontSizeBody
                         }
 
@@ -367,12 +367,14 @@ ApplicationWindow {
                     }
                 }
 
-                RowLayout {
+                Flow {
                     Layout.fillWidth: true
                     Layout.margins: 8
                     spacing: 8
 
                     Label {
+                        height: 36
+                        verticalAlignment: Text.AlignVCenter
                         text: root.selectedFrame < 0
                               ? "未选择帧"
                               : "帧 " + root.selectedFrame
@@ -429,8 +431,6 @@ ApplicationWindow {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
-
                     SquareSpinBox {
                         id: countBox
                         from: 1
@@ -454,6 +454,7 @@ ApplicationWindow {
         /* 右列：上游戏、下功能 */
         SplitView {
             orientation: Qt.Vertical
+            SplitView.minimumWidth: 420
 
             handle: Rectangle {
                 implicitHeight: 6

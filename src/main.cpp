@@ -22,6 +22,13 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
 
+    const int startupWidth = qEnvironmentVariableIsSet("TASUI_WIDTH")
+        ? qEnvironmentVariableIntValue("TASUI_WIDTH") : 1440;
+    const int startupHeight = qEnvironmentVariableIsSet("TASUI_HEIGHT")
+        ? qEnvironmentVariableIntValue("TASUI_HEIGHT") : 960;
+    engine.rootContext()->setContextProperty("startupWidth", startupWidth);
+    engine.rootContext()->setContextProperty("startupHeight", startupHeight);
+
     const QStringList args = app.arguments();
     if (args.size() > 1)
         backend.setInitialGame(args.at(1));
