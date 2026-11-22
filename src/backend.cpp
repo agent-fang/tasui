@@ -1,0 +1,440 @@
+#include "backend.h"
+
+#include "inputmodel.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalSocket>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <algorithm>
+
+namespace {
+
+QString prependPath(const QString &value, const QString &entry)
+{
+    if (value.isEmpty())
+        return entry;
+    return entry + QLatin1Char(':') + value;
+}
+
+} // namespace
+
+Backend::Backend(QObject *parent)
+    : QObject(parent)
+    , m_inputModel(new InputModel(this))
+    , m_pollTimer(new QTimer(this))
+    , m_connectTimer(new QTimer(this))
+{
+    m_pollTimer->setInterval(100);
+    connect(m_pollTimer, &QTimer::timeout, this, &Backend::pollState);
+
+    m_connectTimer->setInterval(200);
+    connect(m_connectTimer, &QTimer::timeout, this, [this] {
+        if (!m_socket || m_socket->state() == QLocalSocket::ConnectedState) {
+            m_connectTimer->stop();
+            return;
+        }
+        if (m_process.state() == QProcess::NotRunning) {
+            m_connectTimer->stop();
+            setError(QStringLiteral("libTAS backend exited before the control socket connected"));
+            return;
+        }
+        if (++m_connectAttempts > 50) {
+            m_connectTimer->stop();
+            setError(QStringLiteral("libTAS backend did not expose its control socket"));
+            return;
+        }
+        m_socket->abort();
+        m_socket->connectToServer(m_socketPath);
+    });
+
+    connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        m_pollTimer->stop();
+        m_connectTimer->stop();
+        emit sessionRunningChanged();
+        if (status == QProcess::CrashExit)
+            setError(QStringLiteral("libTAS backend crashed"));
+        else if (code != 0)
+            setError(QStringLiteral("libTAS backend exited with code %1").arg(code));
+        emit connectedChanged();
+    });
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        setError(QStringLiteral("cannot start libTAS backend: %1").arg(m_process.errorString()));
+    });
+}
+
+bool Backend::connected() const
+{
+    return m_socket && m_socket->state() == QLocalSocket::ConnectedState;
+}
+
+Backend::~Backend()
+{
+    stopSession();
+}
+
+QString Backend::socketPath() const
+{
+    return m_socketPath;
+}
+
+void Backend::setError(const QString &error)
+{
+    m_error = error;
+    emit errorChanged();
+}
+
+void Backend::startSession(const QString &game, const QString &movie, bool recording)
+{
+    if (m_process.state() != QProcess::NotRunning)
+        stopSession();
+
+    setError({});
+
+    const QFileInfo gameInfo(game);
+    if (!gameInfo.exists() || !gameInfo.isFile()) {
+        setError(QStringLiteral("game executable not found: %1").arg(game));
+        return;
+    }
+
+    QString moviePath = movie;
+    if (moviePath.isEmpty())
+        moviePath = defaultMoviePath(game);
+    const QFileInfo movieInfo(moviePath);
+    QDir().mkpath(movieInfo.absolutePath());
+
+    const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    m_runtimeDir = (runtime.isEmpty() ? QStringLiteral("/tmp") : runtime) + QStringLiteral("/tasui");
+    QDir().mkpath(m_runtimeDir);
+    m_socketPath = m_runtimeDir + QStringLiteral("/session-%1.sock").arg(QCoreApplication::applicationPid());
+    QFile::remove(m_socketPath);
+
+    QString program = qEnvironmentVariable("TASUI_BACKEND");
+    if (program.isEmpty())
+        program = QStringLiteral("/opt/libtas/usr/bin/libTAS");
+
+    QStringList arguments{
+        QStringLiteral("--ipc"), m_socketPath,
+        recording ? QStringLiteral("-w") : QStringLiteral("-r"), moviePath,
+        game,
+    };
+
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+    env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("x11"));
+    const QString backendDir = QFileInfo(program).absolutePath();
+    const QString soPath = backendDir + QStringLiteral("/libtas.so");
+    if (QFileInfo::exists(soPath))
+        env.insert(QStringLiteral("LIBTAS_SO_PATH"), soPath);
+    const QString soPath32 = backendDir + QStringLiteral("/libtas32.so");
+    if (QFileInfo::exists(soPath32))
+        env.insert(QStringLiteral("LIBTAS32_SO_PATH"), soPath32);
+
+    const QString compat = QStringLiteral("/opt/libtas/compat/sdl2");
+    if (QFileInfo::exists(compat))
+        env.insert(QStringLiteral("LD_LIBRARY_PATH"),
+                   prependPath(env.value(QStringLiteral("LD_LIBRARY_PATH")), compat));
+    env.insert(QStringLiteral("XDG_DATA_DIRS"),
+               prependPath(env.value(QStringLiteral("XDG_DATA_DIRS")), QStringLiteral("/opt/libtas/usr/share")));
+
+    m_process.setProcessEnvironment(env);
+    m_process.setProgram(program);
+    m_process.setArguments(arguments);
+    m_process.start();
+
+    if (!m_process.waitForStarted(3000)) {
+        setError(QStringLiteral("cannot start %1: %2").arg(program, m_process.errorString()));
+        return;
+    }
+
+    emit sessionRunningChanged();
+
+    ensureSocket();
+    m_connectAttempts = 0;
+    m_socket->abort();
+    m_socket->connectToServer(m_socketPath);
+    m_connectTimer->start();
+}
+
+void Backend::ensureSocket()
+{
+    if (m_socket)
+        return;
+
+    m_socket = new QLocalSocket(this);
+    connect(m_socket, &QLocalSocket::connected, this, &Backend::onSocketConnected);
+    connect(m_socket, &QLocalSocket::readyRead, this, [this] {
+        while (m_socket->canReadLine()) {
+            const QByteArray line = m_socket->readLine().trimmed();
+            if (!line.isEmpty())
+                handleLine(line);
+        }
+    });
+    connect(m_socket, &QLocalSocket::disconnected, this, [this] {
+        emit connectedChanged();
+        if (m_process.state() != QProcess::NotRunning)
+            setError(QStringLiteral("control socket disconnected"));
+    });
+    connect(m_socket, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) {
+        /* Connection attempts are retried by the timer; only report an error
+         * once a previously working channel drops. */
+        if (m_connectTimer->isActive() || connected())
+            return;
+        if (m_socket->state() == QLocalSocket::UnconnectedState && m_process.state() != QProcess::NotRunning)
+            return;
+        setError(QStringLiteral("control socket error: %1").arg(m_socket->errorString()));
+    });
+}
+
+void Backend::attachToBackend(const QString &path)
+{
+    m_socketPath = path;
+    ensureSocket();
+    m_socket->abort();
+    m_socket->connectToServer(path);
+    m_connectTimer->start();
+}
+
+void Backend::onSocketConnected()
+{
+    m_connectTimer->stop();
+    m_connectAttempts = 0;
+    setError({});
+    emit connectedChanged();
+
+    /* A fresh session starts paused on frame 0; the transport controls start
+     * it. Fast-forward is off so a resumed session runs at normal speed. */
+    request(QStringLiteral("hello"));
+    request(QStringLiteral("control.fastforward"), {{QStringLiteral("on"), false}});
+    request(QStringLiteral("control.pause"), {{QStringLiteral("paused"), true}});
+    request(QStringLiteral("control.start"));
+    request(QStringLiteral("editor.setVisible"), {{QStringLiteral("visible"), true}});
+    refreshInputs();
+    m_pollTimer->start();
+}
+
+void Backend::stopSession()
+{
+    m_pollTimer->stop();
+    m_connectTimer->stop();
+
+    if (m_socket && m_socket->state() == QLocalSocket::ConnectedState && m_process.state() != QProcess::NotRunning) {
+        request(QStringLiteral("control.stop"));
+        m_socket->flush();
+    }
+
+    if (m_process.state() != QProcess::NotRunning) {
+        m_process.terminate();
+        if (!m_process.waitForFinished(2000))
+            m_process.kill();
+    }
+
+    if (m_socket)
+        m_socket->abort();
+
+    if (!m_socketPath.isEmpty())
+        QFile::remove(m_socketPath);
+}
+
+void Backend::request(const QString &command, const QJsonObject &args, Callback callback)
+{
+    if (!m_socket || m_socket->state() != QLocalSocket::ConnectedState) {
+        if (callback)
+            callback(QJsonObject{{QStringLiteral("ok"), false},
+                                 {QStringLiteral("error"), QStringLiteral("not connected")}});
+        return;
+    }
+
+    const int id = m_nextId++;
+    QJsonObject request{{QStringLiteral("id"), id}, {QStringLiteral("cmd"), command}};
+    for (auto it = args.begin(); it != args.end(); ++it)
+        request.insert(it.key(), it.value());
+
+    if (callback)
+        m_pending.insert(id, std::move(callback));
+
+    m_socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    m_socket->flush();
+}
+
+void Backend::handleLine(const QByteArray &line)
+{
+    const QJsonDocument document = QJsonDocument::fromJson(line);
+    if (!document.isObject())
+        return;
+
+    const QJsonObject response = document.object();
+    const int id = response.value(QStringLiteral("id")).toInt(-1);
+    const Callback callback = m_pending.take(id);
+    if (!callback)
+        return;
+
+    callback(response);
+
+    if (!response.value(QStringLiteral("ok")).toBool()) {
+        const QString message = response.value(QStringLiteral("error")).toString();
+        if (!message.isEmpty())
+            setError(message);
+    }
+}
+
+void Backend::pollState()
+{
+    request(QStringLiteral("state"), {}, [this](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool())
+            return;
+        setState(response.value(QStringLiteral("result")).toObject());
+    });
+}
+
+void Backend::setState(const QJsonObject &state)
+{
+    m_state = state.toVariantMap();
+    emit stateChanged();
+
+    const int frames = state.value(QStringLiteral("movieFrames")).toInt(-1);
+    if (frames != m_lastFrameCount)
+        refreshInputs();
+}
+
+void Backend::refreshInputs()
+{
+    const int generation = ++m_inputGeneration;
+
+    request(QStringLiteral("inputs.meta"), {}, [this, generation](const QJsonObject &response) {
+        if (generation != m_inputGeneration || !response.value(QStringLiteral("ok")).toBool())
+            return;
+
+        const QJsonObject result = response.value(QStringLiteral("result")).toObject();
+        const int frames = result.value(QStringLiteral("frameCount")).toInt();
+        const QJsonArray columns = result.value(QStringLiteral("columns")).toArray();
+        m_lastFrameCount = frames;
+        m_inputModel->applyMeta(frames, columns.toVariantList());
+        fetchChunk(generation, 0, frames);
+    });
+}
+
+void Backend::fetchChunk(int generation, int start, int total)
+{
+    if (generation != m_inputGeneration || start >= total)
+        return;
+
+    const int count = std::min(2000, total - start);
+    request(QStringLiteral("inputs.range"),
+            {{QStringLiteral("start"), start}, {QStringLiteral("count"), count}},
+            [this, generation, start, count, total](const QJsonObject &response) {
+                if (generation != m_inputGeneration || !response.value(QStringLiteral("ok")).toBool())
+                    return;
+                const QJsonObject result = response.value(QStringLiteral("result")).toObject();
+                m_inputModel->applyRows(start, result.value(QStringLiteral("rows")).toArray().toVariantList());
+                fetchChunk(generation, start + count, total);
+            });
+}
+
+void Backend::pause(bool paused)
+{
+    request(QStringLiteral("control.pause"), {{QStringLiteral("paused"), paused}});
+}
+
+void Backend::frameAdvance()
+{
+    request(QStringLiteral("control.frameAdvance"));
+}
+
+void Backend::setFastForward(bool on)
+{
+    request(QStringLiteral("control.fastforward"), {{QStringLiteral("on"), on}});
+}
+
+void Backend::saveState(int slot)
+{
+    request(QStringLiteral("control.save"), {{QStringLiteral("slot"), slot}});
+}
+
+void Backend::loadState(int slot)
+{
+    request(QStringLiteral("control.load"), {{QStringLiteral("slot"), slot}});
+}
+
+void Backend::saveMovie()
+{
+    request(QStringLiteral("movie.save"));
+}
+
+void Backend::setInput(int frame, int column, int value)
+{
+    request(QStringLiteral("inputs.set"),
+            {{QStringLiteral("frame"), frame},
+             {QStringLiteral("column"), column},
+             {QStringLiteral("value"), value}},
+            [this](const QJsonObject &response) {
+                if (!response.value(QStringLiteral("ok")).toBool())
+                    refreshInputs();
+            });
+}
+
+void Backend::insertFrames(int frame, int count)
+{
+    request(QStringLiteral("inputs.insert"),
+            {{QStringLiteral("frame"), frame}, {QStringLiteral("count"), count}},
+            [this](const QJsonObject &response) {
+                if (response.value(QStringLiteral("ok")).toBool())
+                    refreshInputs();
+            });
+}
+
+void Backend::removeFrames(int frame, int count)
+{
+    request(QStringLiteral("inputs.remove"),
+            {{QStringLiteral("frame"), frame}, {QStringLiteral("count"), count}},
+            [this](const QJsonObject &response) {
+                if (response.value(QStringLiteral("ok")).toBool())
+                    refreshInputs();
+            });
+}
+
+QString Backend::defaultMoviePath(const QString &game) const
+{
+    const QString base = QFileInfo(game).completeBaseName();
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                        + QStringLiteral("/tasui");
+    return dir + QLatin1Char('/') + (base.isEmpty() ? QStringLiteral("session") : base)
+           + QStringLiteral(".ltm");
+}
+
+void Backend::browseGame()
+{
+    auto *process = new QProcess(this);
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, process](int code, QProcess::ExitStatus) {
+                const QString path = QString::fromUtf8(process->readAllStandardOutput()).trimmed();
+                process->deleteLater();
+                if (code == 0 && !path.isEmpty())
+                    emit pathBrowsed(QStringLiteral("game"), path);
+            });
+    process->start(QStringLiteral("omarchy"),
+                   {QStringLiteral("file"), QStringLiteral("select"),
+                    QStringLiteral("--title"), QStringLiteral("Game executable")});
+}
+
+void Backend::browseMovie()
+{
+    auto *process = new QProcess(this);
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [this, process](int code, QProcess::ExitStatus) {
+                const QString path = QString::fromUtf8(process->readAllStandardOutput()).trimmed();
+                process->deleteLater();
+                if (code == 0 && !path.isEmpty())
+                    emit pathBrowsed(QStringLiteral("movie"), path);
+            });
+    process->start(QStringLiteral("omarchy"),
+                   {QStringLiteral("file"), QStringLiteral("select"),
+                    QStringLiteral("--title"), QStringLiteral("Movie file"),
+                    QStringLiteral("--extensions"), QStringLiteral("ltm")});
+}

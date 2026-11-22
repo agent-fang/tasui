@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=tasui
+Comment=Standalone control GUI and input editor for libTAS
+Exec=tasui
+Icon=tasui
+Terminal=false
+Categories=Utility;Game;
+Keywords=libTAS;TAS;speedrun;input;
+StartupWMClass=tasui

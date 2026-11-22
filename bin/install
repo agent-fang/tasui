@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./bin/build
+cd pkgbuild
+makepkg -fs --noconfirm
+sudo pacman -U --noconfirm tasui-*.pkg.tar.zst

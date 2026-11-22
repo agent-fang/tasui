@@ -1,0 +1,100 @@
+#ifndef TASUI_BACKEND_H
+#define TASUI_BACKEND_H
+
+#include <QHash>
+#include <QJsonObject>
+#include <QObject>
+#include <QProcess>
+#include <QString>
+#include <QVariantMap>
+
+#include <functional>
+
+#include "inputmodel.h"
+class QLocalSocket;
+class QTimer;
+
+/* Owns the headless libTAS process, the control socket and the input data
+ * mirror. Requests are newline-delimited JSON over a Unix stream socket. */
+class Backend : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
+    Q_PROPERTY(bool sessionRunning READ sessionRunning NOTIFY sessionRunningChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    Q_PROPERTY(InputModel *inputModel READ inputModel CONSTANT)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QString initialGame READ initialGame CONSTANT)
+    Q_PROPERTY(QString initialMovie READ initialMovie CONSTANT)
+
+public:
+    explicit Backend(QObject *parent = nullptr);
+    ~Backend() override;
+
+    QVariantMap state() const { return m_state; }
+    bool sessionRunning() const { return m_process.state() != QProcess::NotRunning; }
+    bool connected() const;
+    InputModel *inputModel() const { return m_inputModel; }
+    QString error() const { return m_error; }
+    QString initialGame() const { return m_initialGame; }
+    QString initialMovie() const { return m_initialMovie; }
+
+    void setInitialGame(const QString &path) { m_initialGame = path; }
+    void setInitialMovie(const QString &path) { m_initialMovie = path; }
+
+    Q_INVOKABLE void startSession(const QString &game, const QString &movie, bool recording);
+    Q_INVOKABLE void attachToBackend(const QString &path);
+    Q_INVOKABLE void stopSession();
+    Q_INVOKABLE void pause(bool paused);
+    Q_INVOKABLE void frameAdvance();
+    Q_INVOKABLE void setFastForward(bool on);
+    Q_INVOKABLE void saveState(int slot);
+    Q_INVOKABLE void loadState(int slot);
+    Q_INVOKABLE void saveMovie();
+    Q_INVOKABLE void refreshInputs();
+    Q_INVOKABLE void setInput(int frame, int column, int value);
+    Q_INVOKABLE void insertFrames(int frame, int count);
+    Q_INVOKABLE void removeFrames(int frame, int count);
+    Q_INVOKABLE void browseGame();
+    Q_INVOKABLE void browseMovie();
+    Q_INVOKABLE QString defaultMoviePath(const QString &game) const;
+
+signals:
+    void stateChanged();
+    void sessionRunningChanged();
+    void connectedChanged();
+    void errorChanged();
+    void pathBrowsed(const QString &kind, const QString &path);
+
+private:
+    using Callback = std::function<void(const QJsonObject &)>;
+
+    void ensureSocket();
+    void request(const QString &command, const QJsonObject &args = {}, Callback callback = {});
+    void handleLine(const QByteArray &line);
+    void onSocketConnected();
+    void setError(const QString &error);
+    void pollState();
+    void fetchChunk(int generation, int start, int total);
+    void setState(const QJsonObject &state);
+    QString socketPath() const;
+
+    InputModel *m_inputModel;
+    QProcess m_process;
+    QLocalSocket *m_socket = nullptr;
+    QTimer *m_pollTimer;
+    QTimer *m_connectTimer;
+    QHash<int, Callback> m_pending;
+    int m_nextId = 1;
+    int m_connectAttempts = 0;
+    int m_inputGeneration = 0;
+    int m_lastFrameCount = -1;
+    QVariantMap m_state;
+    QString m_error;
+    QString m_initialGame;
+    QString m_initialMovie;
+    QString m_runtimeDir;
+    QString m_socketPath;
+};
+
+#endif

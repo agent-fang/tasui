@@ -1,0 +1,43 @@
+# tasui
+
+`tasui` 是 libTAS 的独立 Qt6/QML 图形界面：Wayland 原生、跟随 Omarchy 主题，底部固定输入编辑器。
+
+![tasui](docs/screenshot.png)
+
+## 组成
+
+- `tasui`：Qt6/QML 前端（本仓库）。
+- libTAS 后端：新增 `--ipc <socket>` 本地控制通道，以无界面方式运行游戏。
+- 两者用 Unix socket 上的逐行 JSON 通信，前端不直接操作游戏或电影文件。
+
+## 构建
+
+```sh
+bin/build          # qmake6 + make -> build/tasui
+```
+
+## 安装
+
+```sh
+bin/install        # 构建 Arch 包并安装
+```
+
+后端默认为 `/opt/libtas/usr/bin/libTAS`，可用 `TASUI_BACKEND` 覆盖。
+
+## 使用
+
+1. 选择游戏可执行文件；电影留空时使用 `~/.local/share/tasui/<游戏名>.ltm`。
+2. 启动后会话停在首帧，按空格或“继续”开始。
+3. 输入编辑器固定在窗口底部：单击选择单元格，双击切换布尔输入；底栏可写入数值、插入或删除帧。
+
+## 快捷键
+
+| 按键 | 动作 |
+| --- | --- |
+| `Space` | 暂停 / 继续 |
+| `.` | 前进一帧 |
+| `Ctrl+S` | 保存电影 |
+
+## 后端协议
+
+`--ipc` 命令：`state`、`control.pause|fastforward|frameAdvance|save|load|start|stop`、`editor.setVisible`、`inputs.meta|range|set|insert|remove`、`markers.list|add|remove`、`movie.save`。

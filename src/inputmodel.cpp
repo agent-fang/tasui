@@ -1,0 +1,158 @@
+#include "inputmodel.h"
+
+InputModel::InputModel(QObject *parent)
+    : QAbstractTableModel(parent)
+{
+}
+
+int InputModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_frameCount;
+}
+
+int InputModel::columnCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_columns.size() + 1;
+}
+
+QVariant InputModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_frameCount)
+        return {};
+
+    const int row = index.row();
+    const int column = index.column();
+    const int value = column == 0 ? row : valueAt(row, column);
+
+    if (role == Qt::DisplayRole)
+        return value;
+    if (role == ValueRole)
+        return value;
+    return {};
+}
+
+QVariant InputModel::headerData(int section, Qt::Orientation orientation, int role) const
+{
+    if (role != Qt::DisplayRole)
+        return {};
+
+    if (orientation == Qt::Vertical)
+        return section;
+
+    if (section == 0)
+        return QStringLiteral("Frame");
+    if (section - 1 < m_columns.size())
+        return m_columns.at(section - 1).name;
+    return {};
+}
+
+Qt::ItemFlags InputModel::flags(const QModelIndex &index) const
+{
+    if (!index.isValid() || index.column() == 0)
+        return Qt::NoItemFlags;
+    if (columnLocked(index.column()))
+        return Qt::ItemIsSelectable;
+    return Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable;
+}
+
+bool InputModel::setData(const QModelIndex &index, const QVariant &value, int role)
+{
+    if (role != Qt::EditRole || !index.isValid() || index.column() == 0)
+        return false;
+    if (columnLocked(index.column()) || index.row() >= m_frameCount)
+        return false;
+
+    const int column = index.column() - 1;
+    const int newValue = value.toInt();
+    if (m_rows[index.row()].value(column + 1) == newValue)
+        return false;
+
+    m_rows[index.row()][column + 1] = newValue;
+    emit dataChanged(index, index, {Qt::DisplayRole, ValueRole});
+    emit inputEdited(index.row(), column, newValue);
+    return true;
+}
+
+QHash<int, QByteArray> InputModel::roleNames() const
+{
+    return {
+        {Qt::DisplayRole, "display"},
+        {ValueRole, "value"},
+    };
+}
+
+void InputModel::applyMeta(int frameCount, const QVariantList &columns)
+{
+    beginResetModel();
+    m_frameCount = frameCount;
+    m_columns.clear();
+    for (const QVariant &entry : columns) {
+        const QVariantMap map = entry.toMap();
+        Column column;
+        column.name = map.value("description").toString();
+        column.type = map.value("type").toInt();
+        column.which = map.value("which").toInt();
+        column.locked = map.value("locked").toBool();
+        m_columns.append(column);
+    }
+    m_rows.resize(frameCount);
+    for (int i = 0; i < m_rows.size(); i++) {
+        if (m_rows[i].isEmpty())
+            m_rows[i].resize(m_columns.size() + 1);
+        else
+            m_rows[i].resize(m_columns.size() + 1);
+        m_rows[i][0] = i;
+    }
+    endResetModel();
+}
+
+void InputModel::applyRows(int start, const QVariantList &rows)
+{
+    if (rows.isEmpty() || start < 0)
+        return;
+
+    const int columns = m_columns.size() + 1;
+    for (int i = 0; i < rows.size(); i++) {
+        const int frame = start + i;
+        if (frame >= m_frameCount)
+            break;
+        const QVariantList values = rows.at(i).toList();
+        QVector<int> &row = m_rows[frame];
+        row.resize(columns);
+        row[0] = frame;
+        for (int c = 1; c < columns && c < values.size(); c++)
+            row[c] = values.at(c).toInt();
+    }
+
+    const int first = start;
+    const int last = qMin(start + rows.size() - 1, m_frameCount - 1);
+    if (first <= last)
+        emit dataChanged(index(first, 1), index(last, columns - 1),
+                         {Qt::DisplayRole, ValueRole});
+}
+
+void InputModel::clear()
+{
+    applyMeta(0, {});
+}
+
+int InputModel::columnType(int column) const
+{
+    if (column <= 0 || column - 1 >= m_columns.size())
+        return -1;
+    return m_columns.at(column - 1).type;
+}
+
+bool InputModel::columnLocked(int column) const
+{
+    if (column <= 0 || column - 1 >= m_columns.size())
+        return true;
+    return m_columns.at(column - 1).locked;
+}
+
+int InputModel::valueAt(int frame, int column) const
+{
+    if (frame < 0 || frame >= m_rows.size() || column <= 0)
+        return 0;
+    return m_rows.at(frame).value(column);
+}
