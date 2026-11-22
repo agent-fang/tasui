@@ -5,5 +5,7 @@
         <file>SquareComboBox.qml</file>
         <file>SquareSpinBox.qml</file>
         <file>SquareTextField.qml</file>
+        <file>SquareCheckBox.qml</file>
+        <file>SquareRadioButton.qml</file>
     </qresource>
 </RCC>

@@ -184,7 +184,7 @@ ApplicationWindow {
             Label { text: root.statusLabel(root.state.status) }
             Label { text: "帧 " + (root.state.frame ?? 0) + " / " + (root.state.movieFrames ?? 0) }
             Label { text: "当前时间 " + root.currentTime() }
-            Label { text: "当前 FPS " + ((root.state.currentFpsDen ?? 0) > 0
+            Label { text: "当前帧率 " + ((root.state.currentFpsDen ?? 0) > 0
                                          ? ((root.state.currentFpsNum ?? 0) + "/" + root.state.currentFpsDen)
                                          : "-/-") }
             Label { text: "电影长度 " + root.movieLength() }
@@ -262,7 +262,7 @@ ApplicationWindow {
                         enabled: root.connected && root.selectedFrame >= 0
                         onClicked: backend.removeMarker(root.selectedFrame)
                     }
-                    ComboBox {
+                    SquareComboBox {
                         id: markerBox
                         Layout.preferredWidth: 240
                         model: backend.markers
@@ -288,7 +288,7 @@ ApplicationWindow {
                 HorizontalHeaderView {
                     id: header
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: 26
                     syncView: table
                     clip: true
                 }
@@ -303,7 +303,7 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
 
                     columnWidthProvider: function(column) {
-                        if (column === 0) return 34
+                        if (column === 0) return 44
                         if (column === 1) return 70
                         return 150
                     }
@@ -370,7 +370,7 @@ ApplicationWindow {
 
                     Label {
                         text: root.selectedFrame < 0
-                              ? "No frame selected"
+                              ? "未选择帧"
                               : "帧 " + root.selectedFrame
                                 + (root.selectedColumn >= 2
                                    ? " · " + backend.inputModel.headerData(root.selectedColumn, Qt.Horizontal, Qt.DisplayRole)
@@ -389,7 +389,7 @@ ApplicationWindow {
                         enabled: root.selectedColumn >= 2
                         onClicked: root.applyValue(valueField.text)
                     }
-                    CheckBox {
+                    SquareCheckBox {
                         text: "锁定"
                         visible: root.selectedColumn >= 2
                         checked: root.selLocked
@@ -398,7 +398,7 @@ ApplicationWindow {
                             backend.setInputFlag(root.selectedColumn, "locked", checked)
                         }
                     }
-                    CheckBox {
+                    SquareCheckBox {
                         text: "自动保持"
                         visible: root.selectedColumn >= 2
                         checked: root.selAutohold
@@ -411,7 +411,7 @@ ApplicationWindow {
                             }
                         }
                     }
-                    CheckBox {
+                    SquareCheckBox {
                         text: "自动连发"
                         visible: root.selectedColumn >= 2
                         checked: root.selAutofire
@@ -529,6 +529,7 @@ ApplicationWindow {
                         width: parent.width
                         spacing: 6
                         Layout.margins: 8
+                        Layout.bottomMargin: 16
 
                         Label { text: "游戏执行"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 6 }
 
@@ -563,31 +564,38 @@ ApplicationWindow {
 
                         Label { text: "电影录制"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
 
-                        Flow {
+                        RowLayout {
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
                             Layout.rightMargin: 8
                             spacing: 8
-                            Label { text: "电影文件"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            Label { text: "电影文件" }
                             SquareTextField {
-                                width: 280
+                                Layout.fillWidth: true
                                 text: root.moviePath
                                 placeholderText: "留空则使用 ~/.local/share/tasui/<游戏名>.ltm"
                                 onTextEdited: root.moviePath = text
                             }
                             SquareButton { text: "浏览"; onClicked: backend.browseMovie() }
-                            CheckBox {
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            SquareCheckBox {
                                 text: "录制"
                                 checked: root.recordingEnabled
                                 onToggled: root.recordingEnabled = checked
                             }
-                            RadioButton {
+                            SquareRadioButton {
                                 text: "写入"
                                 checked: root.recording
                                 enabled: root.recordingEnabled && !backend.sessionRunning
                                 onToggled: if (checked) root.recording = true
                             }
-                            RadioButton {
+                            SquareRadioButton {
                                 text: "回放"
                                 checked: !root.recording
                                 enabled: root.recordingEnabled && !backend.sessionRunning
@@ -661,21 +669,21 @@ ApplicationWindow {
                                 enabled: root.connected
                                 onClicked: backend.frameAdvance()
                             }
-                            CheckBox {
+                            SquareCheckBox {
                                 text: "快进"
                                 checked: root.state.fastforward === true
                                 enabled: root.connected
                                 onToggled: backend.setFastForward(checked)
                             }
-                            Label { text: "速度" }
-                            ComboBox {
+                            Label { text: "速度"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            SquareComboBox {
                                 model: ["100%", "50%", "25%", "12%"]
                                 enabled: root.connected
                                 currentIndex: 0
                                 onActivated: backend.setSpeed([1, 2, 4, 8][index])
                             }
                             Label { text: "启动方式"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            ComboBox {
+                            SquareComboBox {
                                 model: ["普通", "GDB", "LLDB", "strace"]
                                 enabled: !backend.sessionRunning
                                 currentIndex: root.debugIndex
@@ -739,19 +747,19 @@ ApplicationWindow {
                             Layout.leftMargin: 8
                             Layout.rightMargin: 8
                             spacing: 8
-                            CheckBox {
+                            SquareCheckBox {
                                 text: "自动重启"
                                 checked: root.state.autoRestart === true
                                 enabled: root.connected
                                 onToggled: backend.setAutoRestart(checked)
                             }
-                            CheckBox {
+                            SquareCheckBox {
                                 text: "鼠标相对模式"
                                 checked: root.state.mouseRelative === true
                                 enabled: root.connected
                                 onToggled: backend.setMouseRelative(checked)
                             }
-                            CheckBox {
+                            SquareCheckBox {
                                 text: "跳过电影设置"
                                 checked: root.skipSettings
                                 onToggled: root.skipSettings = checked
@@ -766,7 +774,7 @@ ApplicationWindow {
                                 onValueModified: backend.setPauseAtFrame(value)
                             }
                             Label { text: "快进模式"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            ComboBox {
+                            SquareComboBox {
                                 model: ["睡眠+混音", "仅睡眠", "不跳过"]
                                 enabled: root.connected
                                 currentIndex: root.state.fastforwardMode === 3 ? 0
@@ -774,7 +782,7 @@ ApplicationWindow {
                                 onActivated: backend.setFastForwardMode([3, 1, 0][index])
                             }
                             Label { text: "渲染"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            ComboBox {
+                            SquareComboBox {
                                 model: ["全部", "部分", "不渲染"]
                                 enabled: root.connected
                                 currentIndex: root.state.fastforwardRender ?? 1
@@ -796,7 +804,7 @@ ApplicationWindow {
                                 value: root.fpsNum
                                 onValueModified: root.fpsNum = value
                             }
-                            Label { text: "/" }
+                            Label { text: "/"; height: 36; verticalAlignment: Text.AlignVCenter }
                             SquareSpinBox {
                                 from: 1
                                 to: 1000000
@@ -805,7 +813,7 @@ ApplicationWindow {
                                 value: root.fpsDen
                                 onValueModified: root.fpsDen = value
                             }
-                            Label { text: "初始时间" }
+                            Label { text: "初始时间"; height: 36; verticalAlignment: Text.AlignVCenter }
                             SquareSpinBox {
                                 from: 0
                                 to: 2147483647

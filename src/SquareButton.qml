@@ -17,7 +17,7 @@ Button {
                : (control.down ? theme.selection : theme.surface)
         border.width: 1
         border.color: control.highlighted ? theme.accent : theme.border
-        opacity: control.enabled ? 1.0 : 0.45
+        opacity: control.enabled ? 1.0 : 0.85
     }
 
     contentItem: Text {
@@ -27,6 +27,6 @@ Button {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
-        opacity: control.enabled ? 1.0 : 0.6
+        opacity: control.enabled ? 1.0 : 0.8
     }
 }

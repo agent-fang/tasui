@@ -6,7 +6,21 @@ ComboBox {
     id: control
     implicitWidth: 140
     implicitHeight: 36
+    height: 36
     font.pixelSize: 14
+    padding: 0
+    leftPadding: 10
+    rightPadding: 28
+
+    contentItem: Text {
+        leftPadding: 10
+        rightPadding: 28
+        text: control.displayText
+        font: control.font
+        color: control.enabled ? Material.foreground : Material.hintTextColor
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
 
     background: Rectangle {
         radius: 0

@@ -5,6 +5,7 @@ import QtQuick.Controls.Material
 SpinBox {
     id: control
     implicitHeight: 36
+    height: 36
     font.pixelSize: 14
 
     background: Rectangle {
