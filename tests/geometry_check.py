@@ -23,6 +23,13 @@ CONTROL_PREFIXES = (
     "MenuBarItem",
 )
 
+FILLED_CONTROLS = (
+    "SquareButton",
+    "SquareTextField",
+    "SquareComboBox",
+    "SquareSpinBox",
+)
+
 CONTROL_HEIGHT = 36.0
 TOLERANCE = 0.6
 ADJACENT_GAP = 12.0
@@ -73,6 +80,41 @@ def main(path):
                     f"{norm_class(second['class'])} ({second['x']:.1f},{second['y']:.1f},"
                     f"{second['w']:.1f}x{second['h']:.1f})"
                 )
+
+    rectangles = [entry for entry in items if entry["class"] == "QQuickRectangle"]
+
+    def alpha(color):
+        try:
+            return int(str(color)[1:3], 16)
+        except (ValueError, TypeError):
+            return 255
+
+    for control in controls:
+        kind = norm_class(control["class"])
+        if kind not in FILLED_CONTROLS:
+            continue
+        fills = [
+            rect for rect in rectangles
+            if alpha(rect.get("color")) > 0
+            and abs(rect["x"] - control["x"]) <= TOLERANCE
+            and abs(rect["y"] - control["y"]) <= TOLERANCE
+        ]
+        if not fills:
+            failures.append(
+                f"no fill block for {kind} at ({control['x']:.1f},{control['y']:.1f})"
+            )
+            continue
+        if not any(
+            abs(rect["w"] - control["w"]) <= TOLERANCE
+            and abs(rect["h"] - control["h"]) <= TOLERANCE
+            for rect in fills
+        ):
+            sizes = ", ".join(f"{rect['w']:.0f}x{rect['h']:.0f}" for rect in fills)
+            failures.append(
+                f"fill block {sizes} does not cover {kind} "
+                f"{control['w']:.0f}x{control['h']:.0f} at "
+                f"({control['x']:.1f},{control['y']:.1f})"
+            )
 
     for entry in items:
         if entry["class"] == "QQuickFrame":

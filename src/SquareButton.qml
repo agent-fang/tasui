@@ -6,6 +6,8 @@ Button {
     id: control
 
     implicitHeight: theme.controlHeight
+    topInset: 0
+    bottomInset: 0
     horizontalPadding: 12
     topPadding: 0
     bottomPadding: 0
