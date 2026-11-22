@@ -174,7 +174,6 @@ ApplicationWindow {
     footer: Rectangle {
         implicitHeight: 28
         color: theme.background
-        border.color: Qt.alpha(Material.foreground, 0.2)
 
         RowLayout {
             anchors.fill: parent
@@ -204,7 +203,8 @@ ApplicationWindow {
 
         handle: Rectangle {
             implicitWidth: 6
-            color: SplitView.hovered || SplitView.pressed ? theme.accent : "transparent"
+            color: hover.hovered ? theme.accent : "transparent"
+            HoverHandler { id: hover }
         }
 
         /* 输入区：整列 */
@@ -458,7 +458,8 @@ ApplicationWindow {
 
             handle: Rectangle {
                 implicitHeight: 6
-                color: SplitView.hovered || SplitView.pressed ? theme.accent : "transparent"
+                color: hover2.hovered ? theme.accent : "transparent"
+                HoverHandler { id: hover2 }
             }
 
             Rectangle {

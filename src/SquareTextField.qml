@@ -18,9 +18,7 @@ TextField {
 
     background: Rectangle {
         radius: 0
-        color: theme.surface
-        border.width: 1
-        border.color: control.activeFocus ? theme.accent : theme.border
+        color: control.activeFocus ? theme.selection : theme.surface
         opacity: control.enabled ? 1.0 : 0.45
     }
 }

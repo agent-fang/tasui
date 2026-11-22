@@ -7,7 +7,8 @@ Button {
 
     implicitHeight: theme.controlHeight
     horizontalPadding: 12
-    verticalPadding: 6
+    topPadding: 0
+    bottomPadding: 0
     font.pixelSize: theme.fontSizeBody
 
     background: Rectangle {
@@ -15,8 +16,6 @@ Button {
         color: control.highlighted
                ? theme.accent
                : (control.down ? theme.selection : theme.surface)
-        border.width: 1
-        border.color: control.highlighted ? theme.accent : theme.border
         opacity: control.enabled ? 1.0 : 0.85
     }
 
