@@ -36,6 +36,8 @@ public:
     int valueAt(int frame, int column) const;
     bool columnLocked(int column) const;
     Q_INVOKABLE int plusColumn() const { return m_columns.size() + 2; }
+    Q_INVOKABLE int frames() const { return m_frameCount; }
+    Q_INVOKABLE QVariantList rowValues(int row) const;
     Q_INVOKABLE bool columnFlag(int column, const QString &flag) const;
     Q_INVOKABLE void setColumnFlag(int column, const QString &flag, bool on);
 

@@ -47,6 +47,7 @@ ApplicationWindow {
     property bool markersPanelVisible: true
     property bool disableAutoScroll: false
     property bool rewindSeek: true
+    property var inputClipboard: []
 
     readonly property var state: backend.state
     readonly property bool connected: backend.connected
@@ -63,8 +64,62 @@ ApplicationWindow {
         return Math.floor(sec / 60) + "m " + (sec % 60) + "s"
     }
 
+    function copyFrame() {
+        if (root.selectedFrame < 0)
+            return
+        root.inputClipboard = [backend.inputModel.rowValues(root.selectedFrame)]
+    }
 
+    function cutFrame() {
+        if (root.selectedFrame < 0)
+            return
+        copyFrame()
+        backend.removeFrames(root.selectedFrame, 1)
+    }
 
+    function duplicateFrame() {
+        if (root.selectedFrame < 0)
+            return
+        const values = backend.inputModel.rowValues(root.selectedFrame)
+        backend.insertFrames(root.selectedFrame, 1)
+        for (let i = 0; i < values.length; i++)
+            backend.setInput(root.selectedFrame, i, values[i])
+    }
+
+    function clearFrame() {
+        if (root.selectedFrame < 0)
+            return
+        const count = backend.inputModel.rowValues(root.selectedFrame).length
+        for (let i = 0; i < count; i++)
+            backend.setInput(root.selectedFrame, i, 0)
+    }
+
+    function pasteFrame() {
+        if (root.selectedFrame < 0 || root.inputClipboard.length === 0)
+            return
+        const values = root.inputClipboard[0]
+        for (let i = 0; i < values.length; i++)
+            backend.setInput(root.selectedFrame, i, values[i])
+    }
+
+    function pasteInsertFrame() {
+        if (root.selectedFrame < 0 || root.inputClipboard.length === 0)
+            return
+        backend.insertFrames(root.selectedFrame, root.inputClipboard.length)
+        for (let frame = 0; frame < root.inputClipboard.length; frame++) {
+            const values = root.inputClipboard[frame]
+            for (let i = 0; i < values.length; i++)
+                backend.setInput(root.selectedFrame + frame, i, values[i])
+        }
+    }
+
+    function truncateFrames() {
+        if (root.selectedFrame < 0)
+            return
+        const remaining = backend.inputModel.frames() - root.selectedFrame - 1
+        if (remaining > 0)
+            backend.removeFrames(root.selectedFrame + 1, remaining)
+    }
 
     function startSession(mode) {
         backend.startSession({
@@ -361,32 +416,127 @@ ApplicationWindow {
                     Menu {
                         title: "Frames"
                         font.pixelSize: theme.fontSizeBody
+
                         MenuItem {
-                            text: "Insert"
-                            enabled: root.connected && root.selectedFrame >= 0
-                            onTriggered: backend.insertFrames(root.selectedFrame, 1)
+                            action: Action {
+                                text: "Edit frame events"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: backend.editFrameEvents(root.selectedFrame)
+                            }
                         }
                         MenuItem {
-                            text: "Insert # frames"
-                            enabled: root.connected && root.selectedFrame >= 0
-                            onTriggered: insertFramesDialog.open()
+                            action: Action {
+                                text: "Insert"
+                                shortcut: "Ctrl++"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: backend.insertFrames(root.selectedFrame, 1)
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Insert # frames"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: insertFramesDialog.open()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Add marker"
+                                shortcut: "Ctrl+M"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: markerDialog.open()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Remove marker"
+                                shortcut: "Ctrl+R"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: backend.removeMarker(root.selectedFrame)
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Duplicate"
+                                shortcut: "Ctrl+D"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: root.duplicateFrame()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Delete"
+                                shortcut: "Ctrl+-"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: backend.removeFrames(root.selectedFrame, 1)
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Truncate"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: root.truncateFrames()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Clear"
+                                shortcut: "Del"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: root.clearFrame()
+                            }
                         }
                         MenuSeparator { }
                         MenuItem {
-                            text: "Add marker"
-                            enabled: root.connected && root.selectedFrame >= 0
-                            onTriggered: markerDialog.open()
+                            action: Action {
+                                text: "Copy"
+                                shortcut: "Ctrl+C"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: root.copyFrame()
+                            }
                         }
                         MenuItem {
-                            text: "Remove marker"
-                            enabled: root.connected && root.selectedFrame >= 0
-                            onTriggered: backend.removeMarker(root.selectedFrame)
+                            action: Action {
+                                text: "Cut"
+                                shortcut: "Ctrl+X"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                onTriggered: root.cutFrame()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Paste"
+                                shortcut: "Ctrl+V"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                        && root.inputClipboard.length > 0
+                                onTriggered: root.pasteFrame()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Paste Insert"
+                                shortcut: "Ctrl+Shift+V"
+                                enabled: root.connected && root.selectedFrame >= 0
+                                        && root.inputClipboard.length > 0
+                                onTriggered: root.pasteInsertFrame()
+                            }
                         }
                         MenuSeparator { }
                         MenuItem {
-                            text: "Delete"
-                            enabled: root.connected && root.selectedFrame >= 0
-                            onTriggered: backend.removeFrames(root.selectedFrame, 1)
+                            action: Action {
+                                text: "Undo"
+                                shortcut: "Ctrl+Z"
+                                enabled: root.connected
+                                onTriggered: backend.undoEditor()
+                            }
+                        }
+                        MenuItem {
+                            action: Action {
+                                text: "Redo"
+                                shortcut: "Ctrl+Shift+Z"
+                                enabled: root.connected
+                                onTriggered: backend.redoEditor()
+                            }
                         }
                     }
 

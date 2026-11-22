@@ -35,6 +35,7 @@ Backend::Backend(QObject *parent)
 {
     m_pollTimer->setInterval(100);
     connect(m_pollTimer, &QTimer::timeout, this, &Backend::pollState);
+    connect(m_inputModel, &InputModel::inputEdited, this, &Backend::setInput);
 
     m_previewTimer->setInterval(250);
     connect(m_previewTimer, &QTimer::timeout, this, &Backend::pollPreview);
@@ -627,6 +628,28 @@ void Backend::removeFrames(int frame, int count)
                 if (response.value(QStringLiteral("ok")).toBool())
                     refreshInputs();
             });
+}
+
+void Backend::undoEditor()
+{
+    request(QStringLiteral("editor.undo"), {}, [this](const QJsonObject &) {
+        refreshInputs();
+        refreshMarkers();
+    });
+}
+
+void Backend::redoEditor()
+{
+    request(QStringLiteral("editor.redo"), {}, [this](const QJsonObject &) {
+        refreshInputs();
+        refreshMarkers();
+    });
+}
+
+void Backend::editFrameEvents(int frame)
+{
+    request(QStringLiteral("editor.editEvents"),
+            {{QStringLiteral("frame"), frame}});
 }
 
 QString Backend::defaultMoviePath(const QString &game) const

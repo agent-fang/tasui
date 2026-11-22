@@ -63,6 +63,9 @@ public:
     Q_INVOKABLE void setInput(int frame, int column, int value);
     Q_INVOKABLE void insertFrames(int frame, int count);
     Q_INVOKABLE void removeFrames(int frame, int count);
+    Q_INVOKABLE void undoEditor();
+    Q_INVOKABLE void redoEditor();
+    Q_INVOKABLE void editFrameEvents(int frame);
     Q_INVOKABLE void browseGame();
     Q_INVOKABLE void browseMovie();
     Q_INVOKABLE QString defaultMoviePath(const QString &game) const;

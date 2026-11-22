@@ -90,4 +90,4 @@ bin/install        # 构建 Arch 包并安装
 
 ## 后端协议
 
-`--ipc` 命令：`state`、`control.pause|fastforward|frameAdvance|save|load|start|stop|speed|screenshot|encode|autoRestart|pauseAtFrame|fastforwardMode|fastforwardRender`、`editor.setVisible`、`inputs.meta|range|set|insert|remove`、`markers.list|add|remove`、`native.show`、`movie.save`。
+`--ipc` 命令：`state`、`control.pause|fastforward|frameAdvance|save|load|start|stop|speed|screenshot|encode|autoRestart|pauseAtFrame|fastforwardMode|fastforwardRender`、`editor.setVisible|undo|redo|editEvents`、`inputs.meta|range|set|insert|remove`、`markers.list|add|remove`、`native.show`、`movie.save`。

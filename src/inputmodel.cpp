@@ -187,6 +187,16 @@ void InputModel::setColumnFlag(int column, const QString &flag, bool on)
     emit dataChanged(idx, idx);
 }
 
+QVariantList InputModel::rowValues(int row) const
+{
+    QVariantList values;
+    if (row < 0 || row >= m_rows.size())
+        return values;
+    for (int column = 2; column < m_columns.size() + 2; column++)
+        values.append(m_rows.at(row).value(column));
+    return values;
+}
+
 int InputModel::valueAt(int frame, int column) const
 {
     if (frame < 0 || frame >= m_rows.size() || column < 2)
