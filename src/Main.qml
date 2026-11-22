@@ -10,6 +10,8 @@ ApplicationWindow {
     visible: true
     width: startupWidth
     height: startupHeight
+    minimumWidth: 960
+    minimumHeight: 640
     title: "libTAS modified"
     color: Material.background
     font.pixelSize: theme.fontSizeBody
@@ -115,7 +117,7 @@ ApplicationWindow {
         background: Rectangle { color: theme.background }
         delegate: MenuBarItem {
             id: barItem
-            implicitHeight: 32
+            implicitHeight: theme.controlHeight
             font.pixelSize: theme.fontSizeBody
             background: Rectangle {
                 radius: 0
@@ -124,6 +126,7 @@ ApplicationWindow {
         }
         Menu {
             title: "文件"
+            font.pixelSize: theme.fontSizeBody
             MenuItem { text: "打开可执行文件"; onTriggered: backend.browseGame() }
             MenuItem { text: "打开电影"; onTriggered: backend.browseMovie() }
             MenuSeparator { }
@@ -131,6 +134,7 @@ ApplicationWindow {
         }
         Menu {
             title: "设置"
+            font.pixelSize: theme.fontSizeBody
             MenuItem { text: "运行"; onTriggered: backend.showNative("runtime") }
             MenuItem { text: "电影"; onTriggered: backend.showNative("movie") }
             MenuItem { text: "输入"; onTriggered: backend.showNative("input") }
@@ -144,6 +148,7 @@ ApplicationWindow {
         }
         Menu {
             title: "电影"
+            font.pixelSize: theme.fontSizeBody
             MenuItem { text: "电影设置"; onTriggered: backend.showNative("moviesettings") }
             MenuItem { text: "注释"; onTriggered: backend.showNative("annotations") }
             MenuItem { text: "保存电影"; enabled: root.connected; onTriggered: backend.saveMovie() }
@@ -153,6 +158,7 @@ ApplicationWindow {
         }
         Menu {
             title: "工具"
+            font.pixelSize: theme.fontSizeBody
             MenuItem { text: "编码器"; onTriggered: backend.showNative("encode") }
             MenuItem { text: "截图"; enabled: root.connected; onTriggered: backend.takeScreenshot() }
             MenuItem { text: "游戏信息"; onTriggered: backend.showNative("gameinfo") }
@@ -165,6 +171,7 @@ ApplicationWindow {
         }
         Menu {
             title: "输入"
+            font.pixelSize: theme.fontSizeBody
             MenuItem { text: "输入映射"; onTriggered: backend.showNative("inputmapping") }
             MenuItem { text: "控制器输入"; onTriggered: backend.showNative("controller") }
             MenuItem { text: "输入编辑器（原生）"; onTriggered: backend.showNative("inputeditor") }
@@ -863,7 +870,7 @@ ApplicationWindow {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: backend.error.length > 0 ? 30 : 0
+                            Layout.preferredHeight: backend.error.length > 0 ? theme.controlHeight : 0
                             visible: backend.error.length > 0
                             color: Material.color(Material.Red, Material.Shade900)
                             Label {
@@ -885,6 +892,15 @@ ApplicationWindow {
         height: 560
         anchors.centerIn: Overlay.overlay
 
+        header: Label {
+            text: addColumnDialog.title
+            font.pixelSize: theme.fontSizeBody
+            font.weight: Font.DemiBold
+            leftPadding: 12
+            topPadding: 10
+            bottomPadding: 10
+        }
+
         ColumnLayout {
             anchors.fill: parent
             spacing: 6
@@ -905,6 +921,8 @@ ApplicationWindow {
                 delegate: ItemDelegate {
                     required property var modelData
                     width: ListView.view.width
+                    implicitHeight: theme.controlHeight
+                    font.pixelSize: theme.fontSizeBody
                     text: modelData.description
                     onClicked: {
                         backend.addColumn(modelData.type, modelData.which, modelData.description)
