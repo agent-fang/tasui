@@ -31,9 +31,13 @@ Backend::Backend(QObject *parent)
     , m_inputModel(new InputModel(this))
     , m_pollTimer(new QTimer(this))
     , m_connectTimer(new QTimer(this))
+    , m_previewTimer(new QTimer(this))
 {
     m_pollTimer->setInterval(100);
     connect(m_pollTimer, &QTimer::timeout, this, &Backend::pollState);
+
+    m_previewTimer->setInterval(250);
+    connect(m_previewTimer, &QTimer::timeout, this, &Backend::pollPreview);
 
     m_connectTimer->setInterval(200);
     connect(m_connectTimer, &QTimer::timeout, this, [this] {
@@ -142,11 +146,11 @@ void Backend::startSession(const QVariantMap &options)
                                            : QStringLiteral("/opt/libtas/usr/bin/libTAS");
     }
 
-    QStringList arguments{
-        QStringLiteral("--ipc"), m_socketPath,
-        recording ? QStringLiteral("-w") : QStringLiteral("-r"), moviePath,
-        game,
-    };
+    const bool movieEnabled = options.value(QStringLiteral("movieEnabled"), true).toBool();
+    QStringList arguments{QStringLiteral("--ipc"), m_socketPath};
+    if (movieEnabled)
+        arguments << (recording ? QStringLiteral("-w") : QStringLiteral("-r")) << moviePath;
+    arguments << game;
     if (!args.trimmed().isEmpty())
         arguments.append(QProcess::splitCommand(args));
     m_pendingAuthor = author;
@@ -256,12 +260,14 @@ void Backend::onSocketConnected()
     refreshInputs();
     refreshMarkers();
     m_pollTimer->start();
+    m_previewTimer->start();
 }
 
 void Backend::stopSession()
 {
     m_pollTimer->stop();
     m_connectTimer->stop();
+    m_previewTimer->stop();
 
     if (m_socket && m_socket->state() == QLocalSocket::ConnectedState && m_process.state() != QProcess::NotRunning) {
         request(QStringLiteral("control.stop"));
@@ -309,6 +315,12 @@ void Backend::handleLine(const QByteArray &line)
         return;
 
     const QJsonObject response = document.object();
+    if (response.value(QStringLiteral("event")).toString() == QStringLiteral("alert")) {
+        m_alertText = response.value(QStringLiteral("text")).toString();
+        emit alertChanged();
+        return;
+    }
+
     const int id = response.value(QStringLiteral("id")).toInt(-1);
     const Callback callback = m_pending.take(id);
     if (!callback)
@@ -419,6 +431,47 @@ void Backend::setFastForwardRender(int render)
     request(QStringLiteral("control.fastforwardRender"), {{QStringLiteral("render"), render}});
 }
 
+void Backend::seek(int frame)
+{
+    if (frame < 0)
+        return;
+    request(QStringLiteral("control.seek"), {{QStringLiteral("frame"), frame}});
+}
+
+void Backend::requestAvailableInputs()
+{
+    request(QStringLiteral("inputs.available"), {}, [this](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool())
+            return;
+        const QJsonArray list = response.value(QStringLiteral("result")).toObject()
+                                    .value(QStringLiteral("inputs")).toArray();
+        QVariantList rows;
+        for (const QJsonValue &value : list) {
+            const QJsonObject entry = value.toObject();
+            QVariantMap row;
+            row.insert(QStringLiteral("type"), entry.value(QStringLiteral("type")).toInt());
+            row.insert(QStringLiteral("which"), entry.value(QStringLiteral("which")).toInt());
+            row.insert(QStringLiteral("description"), entry.value(QStringLiteral("description")).toString());
+            row.insert(QStringLiteral("group"), entry.value(QStringLiteral("group")).toInt());
+            rows.append(row);
+        }
+        m_availableInputs = rows;
+        emit availableInputsChanged();
+    });
+}
+
+void Backend::addColumn(int type, int which, const QString &description)
+{
+    request(QStringLiteral("inputs.addColumn"),
+            {{QStringLiteral("type"), type},
+             {QStringLiteral("which"), which},
+             {QStringLiteral("description"), description}},
+            [this](const QJsonObject &response) {
+                if (response.value(QStringLiteral("ok")).toBool())
+                    refreshInputs();
+            });
+}
+
 void Backend::setInputFlag(int column, const QString &flag, bool on)
 {
     m_inputModel->setColumnFlag(column, flag, on);
@@ -462,6 +515,22 @@ void Backend::takeScreenshot()
                                     .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     request(QStringLiteral("control.screenshot"), {{QStringLiteral("path"), path}});
     emit screenshotTaken(path);
+}
+
+void Backend::pollPreview()
+{
+    if (!connected() || m_state.value(QStringLiteral("status")).toInt() != 2)
+        return;
+    request(QStringLiteral("preview.frame"), {}, [this](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool())
+            return;
+        const QJsonObject result = response.value(QStringLiteral("result")).toObject();
+        const QString image = result.value(QStringLiteral("image")).toString();
+        if (image.isEmpty())
+            return;
+        m_previewSource = QStringLiteral("data:image/jpeg;base64,") + image;
+        emit previewChanged();
+    });
 }
 
 void Backend::refreshInputs()

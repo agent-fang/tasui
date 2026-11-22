@@ -27,6 +27,9 @@ class Backend : public QObject
     Q_PROPERTY(QString initialGame READ initialGame CONSTANT)
     Q_PROPERTY(QString initialMovie READ initialMovie CONSTANT)
     Q_PROPERTY(QVariantList markers READ markers NOTIFY markersChanged)
+    Q_PROPERTY(QVariantList availableInputs READ availableInputs NOTIFY availableInputsChanged)
+    Q_PROPERTY(QString previewSource READ previewSource NOTIFY previewChanged)
+    Q_PROPERTY(QString alertText READ alertText NOTIFY alertChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -40,6 +43,9 @@ public:
     QString initialGame() const { return m_initialGame; }
     QString initialMovie() const { return m_initialMovie; }
     QVariantList markers() const { return m_markers; }
+    QVariantList availableInputs() const { return m_availableInputs; }
+    QString previewSource() const { return m_previewSource; }
+    QString alertText() const { return m_alertText; }
 
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
@@ -76,6 +82,10 @@ public:
     Q_INVOKABLE void setMouseRelative(bool on);
     Q_INVOKABLE void setInputFlag(int column, const QString &flag, bool on);
     Q_INVOKABLE void setRealtime(int sec, int nsec);
+    Q_INVOKABLE void seek(int frame);
+    Q_INVOKABLE void clearAlert() { m_alertText.clear(); emit alertChanged(); }
+    Q_INVOKABLE void requestAvailableInputs();
+    Q_INVOKABLE void addColumn(int type, int which, const QString &description);
 
 signals:
     void stateChanged();
@@ -84,6 +94,9 @@ signals:
     void errorChanged();
     void pathBrowsed(const QString &kind, const QString &path);
     void markersChanged();
+    void availableInputsChanged();
+    void previewChanged();
+    void alertChanged();
     void screenshotTaken(const QString &path);
 
 private:
@@ -95,6 +108,7 @@ private:
     void onSocketConnected();
     void setError(const QString &error);
     void pollState();
+    void pollPreview();
     void fetchChunk(int generation, int start, int total);
     void setState(const QJsonObject &state);
     QString socketPath() const;
@@ -125,6 +139,10 @@ private:
     int m_pendingRealSec = 0;
     int m_pendingRealNsec = 0;
     QVariantList m_markers;
+    QVariantList m_availableInputs;
+    QString m_previewSource;
+    QString m_alertText;
+    QTimer *m_previewTimer;
 };
 
 #endif

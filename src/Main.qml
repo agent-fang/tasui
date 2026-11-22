@@ -8,8 +8,8 @@ ApplicationWindow {
     id: root
 
     visible: true
-    width: 1280
-    height: 900
+    width: 1440
+    height: 960
     title: "libTAS modified"
     color: Material.background
 
@@ -23,6 +23,7 @@ ApplicationWindow {
     property string moviePath: backend.initialMovie
     property string gameArgs: ""
     property string author: ""
+    property bool recordingEnabled: true
     property bool recording: true
     property bool skipSettings: false
     property int debugIndex: 0
@@ -32,6 +33,7 @@ ApplicationWindow {
     property int elapsedNsec: 0
     property int realSec: 0
     property int realNsec: 0
+
     property int selectedFrame: -1
     property int selectedColumn: -1
     property bool selLocked: false
@@ -41,6 +43,23 @@ ApplicationWindow {
 
     readonly property var state: backend.state
     readonly property bool connected: backend.connected
+
+    /* 默认比例：输入 52% / 右侧 48%；右侧内 游戏 55% / 功能 45%。
+     * 两条分隔条均可拖动调整。 */
+    readonly property real inputRatio: 0.52
+    readonly property real gameRatio: 0.55
+
+    function movieLength() {
+        const sec = root.state.movieLengthSec ?? 0
+        const nsec = root.state.movieLengthNsec ?? 0
+        return sec + "." + String(Math.floor(nsec / 1000000)).padStart(3, "0") + " s"
+    }
+
+    function currentTime() {
+        const sec = root.state.currentTimeSec ?? 0
+        const nsec = root.state.currentTimeNsec ?? 0
+        return sec + "." + String(Math.floor(nsec / 1000000)).padStart(3, "0") + " s"
+    }
 
     function statusLabel(status) {
         switch (status) {
@@ -54,13 +73,13 @@ ApplicationWindow {
     }
 
     function selectedValue() {
-        if (selectedFrame < 0 || selectedColumn < 1)
+        if (selectedFrame < 0 || selectedColumn < 2)
             return 0
         return backend.inputModel.data(backend.inputModel.index(selectedFrame, selectedColumn), Qt.DisplayRole)
     }
 
     function applyValue(value) {
-        if (selectedFrame < 0 || selectedColumn < 1)
+        if (selectedFrame < 0 || selectedColumn < 2)
             return
         backend.inputModel.setData(backend.inputModel.index(selectedFrame, selectedColumn), Number(value))
     }
@@ -91,412 +110,94 @@ ApplicationWindow {
         }
     }
 
-    ColumnLayout {
+    menuBar: MenuBar {
+        background: Rectangle { color: theme.background }
+        Menu {
+            title: "文件"
+            MenuItem { text: "打开可执行文件"; onTriggered: backend.browseGame() }
+            MenuItem { text: "打开电影"; onTriggered: backend.browseMovie() }
+            MenuSeparator { }
+            MenuItem { text: "退出"; onTriggered: Qt.quit() }
+        }
+        Menu {
+            title: "设置"
+            MenuItem { text: "运行"; onTriggered: backend.showNative("runtime") }
+            MenuItem { text: "电影"; onTriggered: backend.showNative("movie") }
+            MenuItem { text: "输入"; onTriggered: backend.showNative("input") }
+            MenuItem { text: "音频"; onTriggered: backend.showNative("audio") }
+            MenuItem { text: "视频"; onTriggered: backend.showNative("video") }
+            MenuItem { text: "调试"; onTriggered: backend.showNative("debug") }
+            MenuItem { text: "游戏专用"; onTriggered: backend.showNative("game") }
+            MenuItem { text: "路径"; onTriggered: backend.showNative("path") }
+            MenuSeparator { }
+            MenuItem { text: "可执行文件选项"; onTriggered: backend.showNative("executable") }
+        }
+        Menu {
+            title: "电影"
+            MenuItem { text: "电影设置"; onTriggered: backend.showNative("moviesettings") }
+            MenuItem { text: "注释"; onTriggered: backend.showNative("annotations") }
+            MenuItem { text: "保存电影"; enabled: root.connected; onTriggered: backend.saveMovie() }
+            MenuItem { text: "导出电影"; enabled: root.connected; onTriggered: exportDialog.open() }
+            MenuSeparator { }
+            MenuItem { text: "输入编辑器（原生）"; onTriggered: backend.showNative("inputeditor") }
+        }
+        Menu {
+            title: "工具"
+            MenuItem { text: "编码器"; onTriggered: backend.showNative("encode") }
+            MenuItem { text: "截图"; enabled: root.connected; onTriggered: backend.takeScreenshot() }
+            MenuItem { text: "游戏信息"; onTriggered: backend.showNative("gameinfo") }
+            MenuItem { text: "时间追踪"; onTriggered: backend.showNative("timetrace") }
+            MenuSeparator { }
+            MenuItem { text: "内存搜索"; onTriggered: backend.showNative("ramsearch") }
+            MenuItem { text: "内存监视"; onTriggered: backend.showNative("ramwatch") }
+            MenuItem { text: "十六进制查看"; onTriggered: backend.showNative("hexview") }
+            MenuItem { text: "Lua 控制台"; onTriggered: backend.showNative("lua") }
+        }
+        Menu {
+            title: "输入"
+            MenuItem { text: "输入映射"; onTriggered: backend.showNative("inputmapping") }
+            MenuItem { text: "控制器输入"; onTriggered: backend.showNative("controller") }
+            MenuItem { text: "输入编辑器（原生）"; onTriggered: backend.showNative("inputeditor") }
+        }
+    }
+
+    footer: Rectangle {
+        implicitHeight: 28
+        color: theme.background
+        border.color: Qt.alpha(Material.foreground, 0.2)
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            spacing: 16
+
+            Label { text: root.statusLabel(root.state.status) }
+            Label { text: "帧 " + (root.state.frame ?? 0) + " / " + (root.state.movieFrames ?? 0) }
+            Label { text: "当前时间 " + root.currentTime() }
+            Label { text: "当前 FPS " + ((root.state.currentFpsDen ?? 0) > 0
+                                         ? ((root.state.currentFpsNum ?? 0) + "/" + root.state.currentFpsDen)
+                                         : "-/-") }
+            Label { text: "电影长度 " + root.movieLength() }
+            Label { text: "重录 " + (root.state.rerecords ?? 0) }
+            Item { Layout.fillWidth: true }
+            Label { text: root.lastScreenshot; elide: Text.ElideMiddle; Layout.maximumWidth: 500 }
+        }
+    }
+
+    SplitView {
         anchors.fill: parent
-        spacing: 0
+        orientation: Qt.Horizontal
 
+        handle: Rectangle {
+            implicitWidth: 6
+            color: SplitView.hovered ? theme.accent : Qt.alpha(Material.foreground, 0.10)
+        }
+
+        /* 输入区：整列 */
         Frame {
-            Layout.fillWidth: true
-            padding: 8
-
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 6
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Label { text: "游戏" }
-                    TextField {
-                        Layout.fillWidth: true
-                        text: root.gamePath
-                        placeholderText: "游戏可执行文件路径"
-                        onTextEdited: root.gamePath = text
-                    }
-                    SquareButton {
-                        text: "浏览"
-                        onClicked: backend.browseGame()
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Label { text: "参数" }
-                    TextField {
-                        Layout.fillWidth: true
-                        text: root.gameArgs
-                        placeholderText: "游戏命令行参数"
-                        onTextEdited: root.gameArgs = text
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Label { text: "电影" }
-                    TextField {
-                        Layout.fillWidth: true
-                        text: root.moviePath
-                        placeholderText: "留空则使用 ~/.local/share/tasui/&lt;游戏名&gt;.ltm"
-                        onTextEdited: root.moviePath = text
-                    }
-                    SquareButton {
-                        text: "浏览"
-                        onClicked: backend.browseMovie()
-                    }
-                    CheckBox {
-                        text: "录制"
-                        checked: root.recording
-                        onToggled: root.recording = checked
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Label { text: "作者" }
-                    TextField {
-                        Layout.fillWidth: true
-                        text: root.author
-                        placeholderText: "电影作者"
-                        onTextEdited: root.author = text
-                    }
-                }
-            }
-        }
-
-        Frame {
-            Layout.fillWidth: true
-            padding: 8
-
-            ColumnLayout {
-                spacing: 6
-
-                RowLayout {
-                    spacing: 8
-
-                    SquareButton {
-                    text: backend.sessionRunning ? "停止" : "启动"
-                    highlighted: !backend.sessionRunning
-                    onClicked: {
-                        if (backend.sessionRunning)
-                            backend.stopSession()
-                        else
-                            backend.startSession({
-                                game: root.gamePath,
-                                args: root.gameArgs,
-                                movie: root.moviePath,
-                                recording: root.recording,
-                                author: root.author,
-                                debug: ["", "gdb", "lldb", "strace"][root.debugIndex],
-                                skipSettings: root.skipSettings,
-                                fpsNum: root.fpsNum,
-                                fpsDen: root.fpsDen,
-                                elapsedSec: root.elapsedSec,
-                                elapsedNsec: root.elapsedNsec,
-                                realSec: root.realSec,
-                                realNsec: root.realNsec
-                            })
-                    }
-                }
-
-                SquareButton {
-                    text: root.state.paused ? "继续" : "暂停"
-                    enabled: root.connected
-                    onClicked: backend.pause(!root.state.paused)
-                }
-
-                SquareButton {
-                    text: "单帧"
-                    enabled: root.connected
-                    onClicked: backend.frameAdvance()
-                }
-
-                CheckBox {
-                    text: "快进"
-                    checked: root.state.fastforward === true
-                    enabled: root.connected
-                    onToggled: backend.setFastForward(checked)
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Label {
-                    text: "帧 " + (root.state.frame ?? 0) + " / " + (root.state.movieFrames ?? 0)
-                    font.family: "monospace"
-                }
-                Label {
-                    text: root.statusLabel(root.state.status)
-                    color: root.connected ? Material.foreground : Material.hintTextColor
-                }
-                Label {
-                    text: root.state.fpsDen > 0 ? ((root.state.fpsNum ?? 0) + "/" + root.state.fpsDen + " FPS") : "FPS —"
-                    color: Material.hintTextColor
-                }
-
-                SquareSpinBox {
-                    id: slotBox
-                    Material.roundedScale: Material.NotRounded
-                    from: 1
-                    to: 10
-                    editable: false
-                }
-                SquareButton {
-                    text: "存档"
-                    enabled: root.connected
-                    onClicked: backend.saveState(slotBox.value)
-                }
-                SquareButton {
-                    text: "读档"
-                    enabled: root.connected
-                    onClicked: backend.loadState(slotBox.value)
-                }
-                SquareButton {
-                    text: "保存电影"
-                    enabled: root.connected
-                    onClicked: backend.saveMovie()
-                }
-                }
-
-                RowLayout {
-                    spacing: 8
-
-                    Label { text: "速度" }
-                    SquareComboBox {
-                        id: speedBox
-                        Material.roundedScale: Material.NotRounded
-                        model: ["100%", "50%", "25%", "12%"]
-                        currentIndex: 0
-                        enabled: root.connected
-                        onActivated: backend.setSpeed([1, 2, 4, 8][index])
-                    }
-
-                    SquareButton {
-                        text: "截图"
-                        enabled: root.connected
-                        onClicked: backend.takeScreenshot()
-                    }
-                    Label {
-                        text: root.lastScreenshot
-                        color: Material.hintTextColor
-                        elide: Text.ElideMiddle
-                        Layout.fillWidth: true
-                    }
-
-                    SquareButton {
-                        text: "原生功能"
-                        enabled: root.connected
-                        onClicked: nativeMenu.open()
-                        Menu {
-                            id: nativeMenu
-                            MenuItem { text: "运行设置"; onTriggered: backend.showNative("runtime") }
-                            MenuItem { text: "电影设置"; onTriggered: backend.showNative("movie") }
-                            MenuItem { text: "输入设置"; onTriggered: backend.showNative("input") }
-                            MenuItem { text: "音频设置"; onTriggered: backend.showNative("audio") }
-                            MenuItem { text: "视频设置"; onTriggered: backend.showNative("video") }
-                            MenuItem { text: "调试设置"; onTriggered: backend.showNative("debug") }
-                            MenuItem { text: "游戏专用设置"; onTriggered: backend.showNative("game") }
-                            MenuItem { text: "路径设置"; onTriggered: backend.showNative("path") }
-                            MenuSeparator { }
-                            MenuItem { text: "可执行文件"; onTriggered: backend.showNative("executable") }
-                            MenuItem { text: "电影元数据"; onTriggered: backend.showNative("moviesettings") }
-                            MenuItem { text: "编码器"; onTriggered: backend.showNative("encode") }
-                            MenuItem { text: "游戏信息"; onTriggered: backend.showNative("gameinfo") }
-                            MenuItem { text: "控制器输入"; onTriggered: backend.showNative("controller") }
-                            MenuSeparator { }
-                            MenuItem { text: "内存搜索"; onTriggered: backend.showNative("ramsearch") }
-                            MenuItem { text: "内存监视"; onTriggered: backend.showNative("ramwatch") }
-                            MenuItem { text: "十六进制查看"; onTriggered: backend.showNative("hexview") }
-                            MenuItem { text: "Lua 控制台"; onTriggered: backend.showNative("lua") }
-                            MenuItem { text: "注释"; onTriggered: backend.showNative("annotations") }
-                            MenuItem { text: "输入映射"; onTriggered: backend.showNative("inputmapping") }
-                            MenuItem { text: "输入编辑器（原生）"; onTriggered: backend.showNative("inputeditor") }
-                            MenuItem { text: "时间追踪"; onTriggered: backend.showNative("timetrace") }
-                        }
-                    }
-                }
-
-                RowLayout {
-                    spacing: 8
-
-                    SquareButton {
-                        text: "编码"
-                        enabled: root.connected
-                        onClicked: backend.toggleEncode()
-                    }
-                    CheckBox {
-                        text: "自动重启"
-                        checked: root.state.autoRestart === true
-                        enabled: root.connected
-                        onToggled: backend.setAutoRestart(checked)
-                    }
-                    Label { text: "暂停于帧" }
-                    SquareSpinBox {
-                        id: pauseFrameBox
-                        from: 0
-                        to: 9999999
-                        editable: true
-                        enabled: root.connected
-                        value: root.state.pauseFrame ?? 0
-                    }
-                    SquareButton {
-                        text: "设置"
-                        enabled: root.connected
-                        onClicked: backend.setPauseAtFrame(pauseFrameBox.value)
-                    }
-                    Label { text: "快进模式" }
-                    SquareComboBox {
-                        model: ["睡眠+混音", "仅睡眠", "不跳过"]
-                        enabled: root.connected
-                        currentIndex: root.state.fastforwardMode === 3 ? 0
-                                      : (root.state.fastforwardMode === 1 ? 1 : 2)
-                        onActivated: backend.setFastForwardMode([3, 1, 0][index])
-                    }
-                    Label { text: "渲染" }
-                    SquareComboBox {
-                        model: ["全部", "部分", "不渲染"]
-                        enabled: root.connected
-                        currentIndex: root.state.fastforwardRender ?? 1
-                        onActivated: backend.setFastForwardRender(index)
-                    }
-                }
-
-                RowLayout {
-                    spacing: 8
-
-                    Label { text: "启动方式" }
-                    SquareComboBox {
-                        model: ["普通", "GDB", "LLDB", "strace"]
-                        enabled: !backend.sessionRunning
-                        currentIndex: root.debugIndex
-                        onActivated: root.debugIndex = index
-                    }
-                    SquareButton {
-                        text: "导出电影"
-                        enabled: root.connected
-                        onClicked: exportDialog.open()
-                    }
-                    SquareButton {
-                        text: "读分支"
-                        enabled: root.connected
-                        onClicked: backend.loadBranch(slotBox.value)
-                    }
-                    CheckBox {
-                        text: "鼠标相对模式"
-                        checked: root.state.mouseRelative === true
-                        enabled: root.connected
-                        onToggled: backend.setMouseRelative(checked)
-                    }
-                    CheckBox {
-                        text: "跳过电影设置"
-                        checked: root.skipSettings
-                        onToggled: root.skipSettings = checked
-                    }
-                }
-
-                RowLayout {
-                    spacing: 8
-
-                    Label { text: "初始帧率" }
-                    SquareSpinBox {
-                        id: fpsNumBox
-                        from: 1
-                        to: 1000000
-                        editable: true
-                        enabled: root.connected
-                        value: root.fpsNum
-                        onValueModified: root.fpsNum = value
-                    }
-                    Label { text: "/" }
-                    SquareSpinBox {
-                        id: fpsDenBox
-                        from: 1
-                        to: 1000000
-                        editable: true
-                        enabled: root.connected
-                        value: root.fpsDen
-                        onValueModified: root.fpsDen = value
-                    }
-                    Label { text: "初始时间" }
-                    SquareSpinBox {
-                        id: elapsedSecBox
-                        from: 0
-                        to: 2147483647
-                        editable: true
-                        enabled: root.connected
-                        value: root.elapsedSec
-                        onValueModified: root.elapsedSec = value
-                    }
-                    SquareSpinBox {
-                        id: elapsedNsecBox
-                        from: 0
-                        to: 999999999
-                        editable: true
-                        enabled: root.connected
-                        value: root.elapsedNsec
-                        onValueModified: root.elapsedNsec = value
-                    }
-                }
-
-                RowLayout {
-                    spacing: 8
-
-                    Label { text: "系统时间" }
-                    SquareSpinBox {
-                        id: realtimeSecBox
-                        from: 0
-                        to: 2147483647
-                        editable: true
-                        enabled: root.connected
-                        value: root.realSec
-                        onValueModified: root.realSec = value
-                    }
-                    SquareSpinBox {
-                        id: realtimeNsecBox
-                        from: 0
-                        to: 999999999
-                        editable: true
-                        enabled: root.connected
-                        value: root.realNsec
-                        onValueModified: root.realNsec = value
-                    }
-                    SquareButton {
-                        text: "设置"
-                        enabled: root.connected
-                        onClicked: backend.setRealtime(realtimeSecBox.value, realtimeNsecBox.value)
-                    }
-                }
-            }
-        }
-
-        FileDialog {
-            id: exportDialog
-            title: "导出电影"
-            fileMode: FileDialog.SaveFile
-            nameFilters: ["libTAS 电影 (*.ltm)"]
-            onAccepted: backend.exportMovie(selectedFile.toString().replace(/^file:\/\//, ""))
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            height: backend.error.length > 0 ? 32 : 0
-            visible: backend.error.length > 0
-            color: Material.color(Material.Red, Material.Shade900)
-            Label {
-                anchors.centerIn: parent
-                text: backend.error
-                color: Material.foreground
-            }
-        }
-
-        Frame {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            SplitView.preferredWidth: root.width * root.inputRatio
+            SplitView.minimumWidth: 420
             padding: 0
 
             ColumnLayout {
@@ -508,18 +209,23 @@ ApplicationWindow {
                     Layout.margins: 8
                     spacing: 8
 
+                    Label { text: "输入编辑器"; font.bold: true }
                     Label {
-                        text: "输入编辑器"
-                        font.bold: true
-                    }
-                    Label {
-                        text: "点击选择单元格，双击切换布尔输入"
+                        text: "点击帧回退/定位，双击切换布尔输入"
                         color: Material.hintTextColor
                         Layout.fillWidth: true
                     }
                     Label {
                         text: (root.state.movieFrames ?? 0) + " 帧"
                         color: Material.hintTextColor
+                    }
+                    SquareButton {
+                        text: "＋列"
+                        enabled: root.connected
+                        onClicked: {
+                            backend.requestAvailableInputs()
+                            addColumnDialog.open()
+                        }
                     }
                     SquareButton {
                         text: "刷新"
@@ -535,7 +241,7 @@ ApplicationWindow {
 
                     TextField {
                         id: markerText
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: 200
                         placeholderText: "标记文本"
                     }
                     SquareButton {
@@ -548,9 +254,9 @@ ApplicationWindow {
                         enabled: root.connected && root.selectedFrame >= 0
                         onClicked: backend.removeMarker(root.selectedFrame)
                     }
-                    SquareComboBox {
+                    ComboBox {
                         id: markerBox
-                        Layout.preferredWidth: 260
+                        Layout.preferredWidth: 240
                         model: backend.markers
                         textRole: "label"
                         displayText: count > 0 ? currentText : "跳转到标记"
@@ -558,6 +264,7 @@ ApplicationWindow {
                             const marker = backend.markers[index]
                             root.selectedFrame = marker.frame
                             table.positionViewAtRow(marker.frame, 0)
+                            backend.seek(marker.frame)
                         }
                     }
                     Item { Layout.fillWidth: true }
@@ -588,7 +295,9 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
 
                     columnWidthProvider: function(column) {
-                        return column === 0 ? 80 : 150
+                        if (column === 0) return 34
+                        if (column === 1) return 70
+                        return 150
                     }
                     rowHeightProvider: function(row) {
                         return 26
@@ -612,9 +321,12 @@ ApplicationWindow {
 
                         Text {
                             anchors.centerIn: parent
-                            text: column === 0 ? row : (isBoolean ? (value ? "●" : "") : value)
-                            color: column === 0 ? Material.hintTextColor : Material.foreground
-                            font.family: column === 0 ? "monospace" : "sans-serif"
+                            text: column === 0
+                                  ? (value > 0 ? (value === 10 ? "B" : String(value)) : "")
+                                  : (column === 1 ? String(row)
+                                                  : (isBoolean ? (value ? "●" : "") : String(value)))
+                            color: column < 2 ? Material.hintTextColor : Material.foreground
+                            font.family: column === 1 ? "monospace" : "sans-serif"
                             font.pixelSize: 13
                         }
 
@@ -628,15 +340,22 @@ ApplicationWindow {
                         MouseArea {
                             anchors.fill: parent
                             onClicked: {
+                                if (column < 2) {
+                                    root.selectedFrame = row
+                                    root.selectedColumn = -1
+                                    backend.seek(row)
+                                    return
+                                }
                                 root.selectedFrame = row
                                 root.selectedColumn = column
-                                root.selLocked = column > 0 ? backend.inputModel.columnFlag(column, "locked") : false
-                                root.selAutohold = column > 0 ? backend.inputModel.columnFlag(column, "autohold") : false
-                                root.selAutofire = column > 0 ? backend.inputModel.columnFlag(column, "autofire") : false
-                                valueField.text = column === 0 ? "" : value
+                                root.selLocked = backend.inputModel.columnFlag(column, "locked")
+                                root.selAutohold = backend.inputModel.columnFlag(column, "autohold")
+                                root.selAutofire = backend.inputModel.columnFlag(column, "autofire")
+                                valueField.text = value
+                                backend.seek(row)
                             }
                             onDoubleClicked: {
-                                if (column === 0)
+                                if (column < 2)
                                     return
                                 backend.inputModel.setData(
                                     backend.inputModel.index(row, column), value ? 0 : 1)
@@ -652,9 +371,9 @@ ApplicationWindow {
 
                     Label {
                         text: root.selectedFrame < 0
-                              ? "未选择帧"
+                              ? "No frame selected"
                               : "帧 " + root.selectedFrame
-                                + (root.selectedColumn > 0
+                                + (root.selectedColumn >= 2
                                    ? " · " + backend.inputModel.headerData(root.selectedColumn, Qt.Horizontal, Qt.DisplayRole)
                                    : "")
                     }
@@ -663,17 +382,17 @@ ApplicationWindow {
                         id: valueField
                         Layout.preferredWidth: 100
                         placeholderText: "值"
-                        enabled: root.selectedColumn > 0
+                        enabled: root.selectedColumn >= 2
                         onAccepted: root.applyValue(text)
                     }
                     SquareButton {
                         text: "应用"
-                        enabled: root.selectedColumn > 0
+                        enabled: root.selectedColumn >= 2
                         onClicked: root.applyValue(valueField.text)
                     }
                     CheckBox {
                         text: "锁定"
-                        visible: root.selectedColumn > 0
+                        visible: root.selectedColumn >= 2
                         checked: root.selLocked
                         onToggled: {
                             root.selLocked = checked
@@ -682,7 +401,7 @@ ApplicationWindow {
                     }
                     CheckBox {
                         text: "自动保持"
-                        visible: root.selectedColumn > 0
+                        visible: root.selectedColumn >= 2
                         checked: root.selAutohold
                         onToggled: {
                             root.selAutohold = checked
@@ -695,7 +414,7 @@ ApplicationWindow {
                     }
                     CheckBox {
                         text: "自动连发"
-                        visible: root.selectedColumn > 0
+                        visible: root.selectedColumn >= 2
                         checked: root.selAutofire
                         onToggled: {
                             root.selAutofire = checked
@@ -728,5 +447,471 @@ ApplicationWindow {
                 }
             }
         }
+
+        /* 右列：上游戏、下功能 */
+        SplitView {
+            orientation: Qt.Vertical
+
+            handle: Rectangle {
+                implicitHeight: 6
+                color: SplitView.hovered ? theme.accent : Qt.alpha(Material.foreground, 0.10)
+            }
+
+            Rectangle {
+                SplitView.preferredHeight: root.height * root.gameRatio
+                SplitView.minimumHeight: 220
+                color: "#000000"
+
+                Image {
+                    id: preview
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    source: backend.previewSource
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                }
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: backend.previewSource.length === 0
+                    text: root.connected ? "游戏画面" : "未连接游戏"
+                    color: Material.hintTextColor
+                    font.pixelSize: 20
+                }
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.margins: 10
+                    width: overlay.implicitWidth + 12
+                    height: overlay.implicitHeight + 8
+                    color: Qt.alpha("#000000", 0.55)
+
+                    Label {
+                        id: overlay
+                        anchors.centerIn: parent
+                        text: root.statusLabel(root.state.status) + " · 帧 " + (root.state.frame ?? 0)
+                        color: Material.foreground
+                    }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    visible: backend.alertText.length > 0
+                    height: visible ? alertRow.implicitHeight + 12 : 0
+                    color: Qt.alpha(Material.color(Material.Orange, Material.Shade900), 0.9)
+
+                    RowLayout {
+                        id: alertRow
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.alertText
+                            wrapMode: Text.Wrap
+                        }
+                        SquareButton {
+                            text: "关闭"
+                            onClicked: backend.clearAlert()
+                        }
+                    }
+                }
+            }
+
+            Frame {
+                SplitView.preferredHeight: root.height * (1.0 - root.gameRatio)
+                SplitView.minimumHeight: 260
+                padding: 0
+
+                ScrollView {
+                    anchors.fill: parent
+                    clip: true
+                    contentWidth: availableWidth
+
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 6
+                        Layout.margins: 8
+
+                        Label { text: "游戏执行"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 6 }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            Label { text: "可执行文件" }
+                            TextField {
+                                Layout.fillWidth: true
+                                text: root.gamePath
+                                placeholderText: "游戏可执行文件路径"
+                                onTextEdited: root.gamePath = text
+                            }
+                            SquareButton { text: "浏览"; onClicked: backend.browseGame() }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            Label { text: "参数" }
+                            TextField {
+                                Layout.fillWidth: true
+                                text: root.gameArgs
+                                placeholderText: "游戏命令行参数"
+                                onTextEdited: root.gameArgs = text
+                            }
+                        }
+
+                        Label { text: "电影录制"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            Label { text: "电影文件"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            TextField {
+                                width: 280
+                                text: root.moviePath
+                                placeholderText: "留空则使用 ~/.local/share/tasui/<游戏名>.ltm"
+                                onTextEdited: root.moviePath = text
+                            }
+                            SquareButton { text: "浏览"; onClicked: backend.browseMovie() }
+                            CheckBox {
+                                text: "录制"
+                                checked: root.recordingEnabled
+                                onToggled: root.recordingEnabled = checked
+                            }
+                            RadioButton {
+                                text: "写入"
+                                checked: root.recording
+                                enabled: root.recordingEnabled && !backend.sessionRunning
+                                onToggled: if (checked) root.recording = true
+                            }
+                            RadioButton {
+                                text: "回放"
+                                checked: !root.recording
+                                enabled: root.recordingEnabled && !backend.sessionRunning
+                                onToggled: if (checked) root.recording = false
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            Label { text: "作者" }
+                            TextField {
+                                Layout.fillWidth: true
+                                text: root.author
+                                placeholderText: "电影作者"
+                                onTextEdited: root.author = text
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 16
+                            Label { text: "电影帧数: " + (root.state.movieFrames ?? 0) }
+                            Label { text: "电影长度: " + root.movieLength() }
+                            Label { text: "重录次数: " + (root.state.rerecords ?? 0) }
+                        }
+
+                        Label { text: "传输"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            SquareButton {
+                                text: backend.sessionRunning ? "停止" : "启动"
+                                highlighted: !backend.sessionRunning
+                                onClicked: {
+                                    if (backend.sessionRunning)
+                                        backend.stopSession()
+                                    else
+                                        backend.startSession({
+                                            game: root.gamePath,
+                                            args: root.gameArgs,
+                                            movie: root.moviePath,
+                                            recording: root.recording,
+                                            movieEnabled: root.recordingEnabled,
+                                            author: root.author,
+                                            debug: ["", "gdb", "lldb", "strace"][root.debugIndex],
+                                            skipSettings: root.skipSettings,
+                                            fpsNum: root.fpsNum,
+                                            fpsDen: root.fpsDen,
+                                            elapsedSec: root.elapsedSec,
+                                            elapsedNsec: root.elapsedNsec,
+                                            realSec: root.realSec,
+                                            realNsec: root.realNsec
+                                        })
+                                }
+                            }
+                            SquareButton {
+                                text: root.state.paused ? "继续" : "暂停"
+                                enabled: root.connected
+                                onClicked: backend.pause(!root.state.paused)
+                            }
+                            SquareButton {
+                                text: "单帧"
+                                enabled: root.connected
+                                onClicked: backend.frameAdvance()
+                            }
+                            CheckBox {
+                                text: "快进"
+                                checked: root.state.fastforward === true
+                                enabled: root.connected
+                                onToggled: backend.setFastForward(checked)
+                            }
+                            Label { text: "速度" }
+                            ComboBox {
+                                model: ["100%", "50%", "25%", "12%"]
+                                enabled: root.connected
+                                currentIndex: 0
+                                onActivated: backend.setSpeed([1, 2, 4, 8][index])
+                            }
+                            Label { text: "启动方式"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            ComboBox {
+                                model: ["普通", "GDB", "LLDB", "strace"]
+                                enabled: !backend.sessionRunning
+                                currentIndex: root.debugIndex
+                                onActivated: root.debugIndex = index
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            Label { text: "存档位"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            SquareSpinBox {
+                                id: slotBox
+                                from: 1
+                                to: 10
+                                editable: false
+                            }
+                            SquareButton {
+                                text: "存档"
+                                enabled: root.connected
+                                onClicked: backend.saveState(slotBox.value)
+                            }
+                            SquareButton {
+                                text: "读档"
+                                enabled: root.connected
+                                onClicked: backend.loadState(slotBox.value)
+                            }
+                            SquareButton {
+                                text: "读分支"
+                                enabled: root.connected
+                                onClicked: backend.loadBranch(slotBox.value)
+                            }
+                            SquareButton {
+                                text: "保存电影"
+                                enabled: root.connected
+                                onClicked: backend.saveMovie()
+                            }
+                            SquareButton {
+                                text: "导出电影"
+                                enabled: root.connected
+                                onClicked: exportDialog.open()
+                            }
+                            SquareButton {
+                                text: "截图"
+                                enabled: root.connected
+                                onClicked: backend.takeScreenshot()
+                            }
+                            SquareButton {
+                                text: "编码"
+                                enabled: root.connected
+                                onClicked: backend.toggleEncode()
+                            }
+                        }
+
+                        Label { text: "选项"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            CheckBox {
+                                text: "自动重启"
+                                checked: root.state.autoRestart === true
+                                enabled: root.connected
+                                onToggled: backend.setAutoRestart(checked)
+                            }
+                            CheckBox {
+                                text: "鼠标相对模式"
+                                checked: root.state.mouseRelative === true
+                                enabled: root.connected
+                                onToggled: backend.setMouseRelative(checked)
+                            }
+                            CheckBox {
+                                text: "跳过电影设置"
+                                checked: root.skipSettings
+                                onToggled: root.skipSettings = checked
+                            }
+                            Label { text: "暂停于帧"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            SquareSpinBox {
+                                from: 0
+                                to: 9999999
+                                editable: true
+                                enabled: root.connected
+                                value: root.state.pauseFrame ?? 0
+                                onValueModified: backend.setPauseAtFrame(value)
+                            }
+                            Label { text: "快进模式"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            ComboBox {
+                                model: ["睡眠+混音", "仅睡眠", "不跳过"]
+                                enabled: root.connected
+                                currentIndex: root.state.fastforwardMode === 3 ? 0
+                                              : (root.state.fastforwardMode === 1 ? 1 : 2)
+                                onActivated: backend.setFastForwardMode([3, 1, 0][index])
+                            }
+                            Label { text: "渲染"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            ComboBox {
+                                model: ["全部", "部分", "不渲染"]
+                                enabled: root.connected
+                                currentIndex: root.state.fastforwardRender ?? 1
+                                onActivated: backend.setFastForwardRender(index)
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            Label { text: "初始帧率"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            SquareSpinBox {
+                                from: 1
+                                to: 1000000
+                                editable: true
+                                enabled: root.connected
+                                value: root.fpsNum
+                                onValueModified: root.fpsNum = value
+                            }
+                            Label { text: "/" }
+                            SquareSpinBox {
+                                from: 1
+                                to: 1000000
+                                editable: true
+                                enabled: root.connected
+                                value: root.fpsDen
+                                onValueModified: root.fpsDen = value
+                            }
+                            Label { text: "初始时间" }
+                            SquareSpinBox {
+                                from: 0
+                                to: 2147483647
+                                editable: true
+                                enabled: root.connected
+                                value: root.elapsedSec
+                                onValueModified: root.elapsedSec = value
+                            }
+                            SquareSpinBox {
+                                from: 0
+                                to: 999999999
+                                editable: true
+                                enabled: root.connected
+                                value: root.elapsedNsec
+                                onValueModified: root.elapsedNsec = value
+                            }
+                            Label { text: "系统时间"; height: 36; verticalAlignment: Text.AlignVCenter }
+                            SquareSpinBox {
+                                from: 0
+                                to: 2147483647
+                                editable: true
+                                enabled: root.connected
+                                value: root.realSec
+                                onValueModified: root.realSec = value
+                            }
+                            SquareSpinBox {
+                                from: 0
+                                to: 999999999
+                                editable: true
+                                enabled: root.connected
+                                value: root.realNsec
+                                onValueModified: root.realNsec = value
+                            }
+                            SquareButton {
+                                text: "设置"
+                                enabled: root.connected
+                                onClicked: backend.setRealtime(root.realSec, root.realNsec)
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: backend.error.length > 0 ? 30 : 0
+                            visible: backend.error.length > 0
+                            color: Material.color(Material.Red, Material.Shade900)
+                            Label {
+                                anchors.centerIn: parent
+                                text: backend.error
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: addColumnDialog
+        title: "添加输入列"
+        modal: true
+        width: 520
+        height: 560
+        anchors.centerIn: Overlay.overlay
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+
+            TextField {
+                id: columnFilter
+                Layout.fillWidth: true
+                placeholderText: "筛选输入"
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: backend.availableInputs.filter(function(item) {
+                    return columnFilter.text.length === 0
+                        || item.description.toLowerCase().indexOf(columnFilter.text.toLowerCase()) >= 0
+                })
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: ListView.view.width
+                    text: modelData.description
+                    onClicked: {
+                        backend.addColumn(modelData.type, modelData.which, modelData.description)
+                        addColumnDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: exportDialog
+        title: "导出电影"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["libTAS 电影 (*.ltm)"]
+        onAccepted: backend.exportMovie(selectedFile.toString().replace(/^file:\/\//, ""))
     }
 }
