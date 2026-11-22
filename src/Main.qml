@@ -559,6 +559,8 @@ ApplicationWindow {
                     height: 720
                     anchors.right: parent.right
                     anchors.top: parent.top
+                    horizontalAlignment: Image.AlignRight
+                    verticalAlignment: Image.AlignTop
                     source: backend.previewSource
                     fillMode: Image.Pad
                     asynchronous: true
@@ -649,13 +651,6 @@ ApplicationWindow {
                                     MenuItem { text: "Launch with strace"; onTriggered: root.startSession("strace") }
                                 }
                             }
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
                             SquareButton {
                                 text: "Save Movie"
                                 enabled: root.connected
