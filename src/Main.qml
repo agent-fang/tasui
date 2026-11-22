@@ -47,10 +47,10 @@ ApplicationWindow {
     readonly property var state: backend.state
     readonly property bool connected: backend.connected
 
-    /* 默认比例：输入 52% / 右侧 48%；右侧内 游戏 55% / 功能 45%。
+    /* 默认比例：输入 52% / 右侧 48%；右侧内 游戏 45% / 功能 55%。
      * 两条分隔条均可拖动调整。 */
     readonly property real inputRatio: 0.52
-    readonly property real gameRatio: 0.55
+    readonly property real gameRatio: 0.45
 
     function movieLength() {
         const sec = root.state.movieLengthSec ?? 0
@@ -114,13 +114,17 @@ ApplicationWindow {
     }
 
     menuBar: MenuBar {
-        background: Rectangle { color: theme.background }
+        background: Rectangle {
+            border.width: 0
+            color: theme.background
+        }
         delegate: MenuBarItem {
             id: barItem
             implicitHeight: theme.controlHeight
             font.pixelSize: theme.fontSizeBody
             background: Rectangle {
                 radius: 0
+                border.width: 0
                 color: barItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
             }
         }
@@ -180,6 +184,7 @@ ApplicationWindow {
 
     footer: Rectangle {
         implicitHeight: 28
+        border.width: 0
         color: theme.background
 
         RowLayout {
@@ -210,6 +215,7 @@ ApplicationWindow {
 
         handle: Rectangle {
             implicitWidth: 6
+            border.width: 0
             color: hover.hovered ? theme.accent : "transparent"
             HoverHandler { id: hover }
         }
@@ -254,7 +260,7 @@ ApplicationWindow {
                     }
                 }
 
-                Flow {
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.leftMargin: 8
                     Layout.rightMargin: 8
@@ -262,7 +268,9 @@ ApplicationWindow {
 
                     SquareTextField {
                         id: markerText
-                        width: 200
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 120
+                        Layout.maximumWidth: 260
                         placeholderText: "标记文本"
                     }
                     SquareButton {
@@ -277,7 +285,8 @@ ApplicationWindow {
                     }
                     SquareComboBox {
                         id: markerBox
-                        width: 240
+                        Layout.preferredWidth: 200
+                        Layout.minimumWidth: 140
                         model: backend.markers
                         textRole: "label"
                         displayText: count > 0 ? currentText : "跳转到标记"
@@ -336,6 +345,7 @@ ApplicationWindow {
                         }
 
                         color: selected ? theme.selection : "transparent"
+                        border.width: 0
 
                         Text {
                             anchors.centerIn: parent
@@ -465,6 +475,7 @@ ApplicationWindow {
 
             handle: Rectangle {
                 implicitHeight: 6
+                border.width: 0
                 color: hover2.hovered ? theme.accent : "transparent"
                 HoverHandler { id: hover2 }
             }
@@ -473,6 +484,7 @@ ApplicationWindow {
                 SplitView.preferredHeight: root.height * root.gameRatio
                 SplitView.minimumHeight: 220
                 color: "#000000"
+                border.width: 0
 
                 Image {
                     id: preview
@@ -510,6 +522,7 @@ ApplicationWindow {
                     anchors.bottom: parent.bottom
                     visible: backend.alertText.length > 0
                     height: visible ? alertRow.implicitHeight + 12 : 0
+                    border.width: 0
                     color: Qt.alpha(Material.color(Material.Orange, Material.Shade900), 0.9)
 
                     RowLayout {
@@ -544,6 +557,128 @@ ApplicationWindow {
                         spacing: theme.spacing
                         Layout.margins: 8
                         Layout.bottomMargin: 16
+
+                        SectionLabel { text: "传输"; Layout.leftMargin: 8; Layout.topMargin: 8 }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            SquareButton {
+                                text: backend.sessionRunning ? "停止" : "启动"
+                                highlighted: !backend.sessionRunning
+                                onClicked: {
+                                    if (backend.sessionRunning)
+                                        backend.stopSession()
+                                    else
+                                        backend.startSession({
+                                            game: root.gamePath,
+                                            args: root.gameArgs,
+                                            movie: root.moviePath,
+                                            recording: root.recording,
+                                            movieEnabled: root.recordingEnabled,
+                                            author: root.author,
+                                            debug: ["", "gdb", "lldb", "strace"][root.debugIndex],
+                                            skipSettings: root.skipSettings,
+                                            fpsNum: root.fpsNum,
+                                            fpsDen: root.fpsDen,
+                                            elapsedSec: root.elapsedSec,
+                                            elapsedNsec: root.elapsedNsec,
+                                            realSec: root.realSec,
+                                            realNsec: root.realNsec
+                                        })
+                                }
+                            }
+                            SquareButton {
+                                text: root.state.paused ? "继续" : "暂停"
+                                enabled: root.connected
+                                onClicked: backend.pause(!root.state.paused)
+                            }
+                            SquareButton {
+                                text: "单帧"
+                                enabled: root.connected
+                                onClicked: backend.frameAdvance()
+                            }
+                            SquareCheckBox {
+                                text: "快进"
+                                checked: root.state.fastforward === true
+                                enabled: root.connected
+                                onToggled: backend.setFastForward(checked)
+                            }
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "速度"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareComboBox {
+                                    model: ["100%", "50%", "25%", "12%"]
+                                    enabled: root.connected
+                                    currentIndex: 0
+                                    onActivated: backend.setSpeed([1, 2, 4, 8][index])
+                                }
+                            }
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "启动方式"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareComboBox {
+                                    model: ["普通", "GDB", "LLDB", "strace"]
+                                    enabled: !backend.sessionRunning
+                                    currentIndex: root.debugIndex
+                                    onActivated: root.debugIndex = index
+                                }
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            spacing: 8
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "存档位"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareSpinBox {
+                                    id: slotBox
+                                    from: 1
+                                    to: 10
+                                    editable: false
+                                }
+                            }
+                            SquareButton {
+                                text: "存档"
+                                enabled: root.connected
+                                onClicked: backend.saveState(slotBox.value)
+                            }
+                            SquareButton {
+                                text: "读档"
+                                enabled: root.connected
+                                onClicked: backend.loadState(slotBox.value)
+                            }
+                            SquareButton {
+                                text: "读分支"
+                                enabled: root.connected
+                                onClicked: backend.loadBranch(slotBox.value)
+                            }
+                            SquareButton {
+                                text: "保存电影"
+                                enabled: root.connected
+                                onClicked: backend.saveMovie()
+                            }
+                            SquareButton {
+                                text: "导出电影"
+                                enabled: root.connected
+                                onClicked: exportDialog.open()
+                            }
+                            SquareButton {
+                                text: "截图"
+                                enabled: root.connected
+                                onClicked: backend.takeScreenshot()
+                            }
+                            SquareButton {
+                                text: "编码"
+                                enabled: root.connected
+                                onClicked: backend.toggleEncode()
+                            }
+                        }
 
                         SectionLabel { text: "游戏执行"; Layout.leftMargin: 8; Layout.topMargin: 8 }
 
@@ -641,119 +776,6 @@ ApplicationWindow {
                             Label { text: "重录次数: " + (root.state.rerecords ?? 0) }
                         }
 
-                        SectionLabel { text: "传输"; Layout.leftMargin: 8; Layout.topMargin: 8 }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            SquareButton {
-                                text: backend.sessionRunning ? "停止" : "启动"
-                                highlighted: !backend.sessionRunning
-                                onClicked: {
-                                    if (backend.sessionRunning)
-                                        backend.stopSession()
-                                    else
-                                        backend.startSession({
-                                            game: root.gamePath,
-                                            args: root.gameArgs,
-                                            movie: root.moviePath,
-                                            recording: root.recording,
-                                            movieEnabled: root.recordingEnabled,
-                                            author: root.author,
-                                            debug: ["", "gdb", "lldb", "strace"][root.debugIndex],
-                                            skipSettings: root.skipSettings,
-                                            fpsNum: root.fpsNum,
-                                            fpsDen: root.fpsDen,
-                                            elapsedSec: root.elapsedSec,
-                                            elapsedNsec: root.elapsedNsec,
-                                            realSec: root.realSec,
-                                            realNsec: root.realNsec
-                                        })
-                                }
-                            }
-                            SquareButton {
-                                text: root.state.paused ? "继续" : "暂停"
-                                enabled: root.connected
-                                onClicked: backend.pause(!root.state.paused)
-                            }
-                            SquareButton {
-                                text: "单帧"
-                                enabled: root.connected
-                                onClicked: backend.frameAdvance()
-                            }
-                            SquareCheckBox {
-                                text: "快进"
-                                checked: root.state.fastforward === true
-                                enabled: root.connected
-                                onToggled: backend.setFastForward(checked)
-                            }
-                            Label { text: "速度"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareComboBox {
-                                model: ["100%", "50%", "25%", "12%"]
-                                enabled: root.connected
-                                currentIndex: 0
-                                onActivated: backend.setSpeed([1, 2, 4, 8][index])
-                            }
-                            Label { text: "启动方式"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareComboBox {
-                                model: ["普通", "GDB", "LLDB", "strace"]
-                                enabled: !backend.sessionRunning
-                                currentIndex: root.debugIndex
-                                onActivated: root.debugIndex = index
-                            }
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            Label { text: "存档位"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                id: slotBox
-                                from: 1
-                                to: 10
-                                editable: false
-                            }
-                            SquareButton {
-                                text: "存档"
-                                enabled: root.connected
-                                onClicked: backend.saveState(slotBox.value)
-                            }
-                            SquareButton {
-                                text: "读档"
-                                enabled: root.connected
-                                onClicked: backend.loadState(slotBox.value)
-                            }
-                            SquareButton {
-                                text: "读分支"
-                                enabled: root.connected
-                                onClicked: backend.loadBranch(slotBox.value)
-                            }
-                            SquareButton {
-                                text: "保存电影"
-                                enabled: root.connected
-                                onClicked: backend.saveMovie()
-                            }
-                            SquareButton {
-                                text: "导出电影"
-                                enabled: root.connected
-                                onClicked: exportDialog.open()
-                            }
-                            SquareButton {
-                                text: "截图"
-                                enabled: root.connected
-                                onClicked: backend.takeScreenshot()
-                            }
-                            SquareButton {
-                                text: "编码"
-                                enabled: root.connected
-                                onClicked: backend.toggleEncode()
-                            }
-                        }
-
                         SectionLabel { text: "选项"; Layout.leftMargin: 8; Layout.topMargin: 8 }
 
                         Flow {
@@ -778,29 +800,38 @@ ApplicationWindow {
                                 checked: root.skipSettings
                                 onToggled: root.skipSettings = checked
                             }
-                            Label { text: "暂停于帧"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                from: 0
-                                to: 9999999
-                                editable: true
-                                enabled: root.connected
-                                value: root.state.pauseFrame ?? 0
-                                onValueModified: backend.setPauseAtFrame(value)
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "暂停于帧"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareSpinBox {
+                                    from: 0
+                                    to: 9999999
+                                    editable: true
+                                    enabled: root.connected
+                                    value: root.state.pauseFrame ?? 0
+                                    onValueModified: backend.setPauseAtFrame(value)
+                                }
                             }
-                            Label { text: "快进模式"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareComboBox {
-                                model: ["睡眠+混音", "仅睡眠", "不跳过"]
-                                enabled: root.connected
-                                currentIndex: root.state.fastforwardMode === 3 ? 0
-                                              : (root.state.fastforwardMode === 1 ? 1 : 2)
-                                onActivated: backend.setFastForwardMode([3, 1, 0][index])
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "快进模式"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareComboBox {
+                                    model: ["睡眠+混音", "仅睡眠", "不跳过"]
+                                    enabled: root.connected
+                                    currentIndex: root.state.fastforwardMode === 3 ? 0
+                                                  : (root.state.fastforwardMode === 1 ? 1 : 2)
+                                    onActivated: backend.setFastForwardMode([3, 1, 0][index])
+                                }
                             }
-                            Label { text: "渲染"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareComboBox {
-                                model: ["全部", "部分", "不渲染"]
-                                enabled: root.connected
-                                currentIndex: root.state.fastforwardRender ?? 1
-                                onActivated: backend.setFastForwardRender(index)
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "渲染"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareComboBox {
+                                    model: ["全部", "部分", "不渲染"]
+                                    enabled: root.connected
+                                    currentIndex: root.state.fastforwardRender ?? 1
+                                    onActivated: backend.setFastForwardRender(index)
+                                }
                             }
                         }
 
@@ -809,40 +840,46 @@ ApplicationWindow {
                             Layout.leftMargin: 8
                             Layout.rightMargin: 8
                             spacing: 8
-                            Label { text: "初始帧率"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                from: 1
-                                to: 1000000
-                                editable: true
-                                enabled: root.connected
-                                value: root.fpsNum
-                                onValueModified: root.fpsNum = value
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "初始帧率"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareSpinBox {
+                                    from: 1
+                                    to: 1000000
+                                    editable: true
+                                    enabled: root.connected
+                                    value: root.fpsNum
+                                    onValueModified: root.fpsNum = value
+                                }
+                                Label { text: "/"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareSpinBox {
+                                    from: 1
+                                    to: 1000000
+                                    editable: true
+                                    enabled: root.connected
+                                    value: root.fpsDen
+                                    onValueModified: root.fpsDen = value
+                                }
                             }
-                            Label { text: "/"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                from: 1
-                                to: 1000000
-                                editable: true
-                                enabled: root.connected
-                                value: root.fpsDen
-                                onValueModified: root.fpsDen = value
-                            }
-                            Label { text: "初始时间"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                from: 0
-                                to: 2147483647
-                                editable: true
-                                enabled: root.connected
-                                value: root.elapsedSec
-                                onValueModified: root.elapsedSec = value
-                            }
-                            SquareSpinBox {
-                                from: 0
-                                to: 999999999
-                                editable: true
-                                enabled: root.connected
-                                value: root.elapsedNsec
-                                onValueModified: root.elapsedNsec = value
+                            RowLayout {
+                                spacing: 6
+                                Label { text: "初始时间"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                SquareSpinBox {
+                                    from: 0
+                                    to: 2147483647
+                                    editable: true
+                                    enabled: root.connected
+                                    value: root.elapsedSec
+                                    onValueModified: root.elapsedSec = value
+                                }
+                                SquareSpinBox {
+                                    from: 0
+                                    to: 999999999
+                                    editable: true
+                                    enabled: root.connected
+                                    value: root.elapsedNsec
+                                    onValueModified: root.elapsedNsec = value
+                                }
                             }
                             Label { text: "系统时间"; height: 36; verticalAlignment: Text.AlignVCenter }
                             SquareSpinBox {
@@ -872,6 +909,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredHeight: backend.error.length > 0 ? theme.controlHeight : 0
                             visible: backend.error.length > 0
+                            border.width: 0
                             color: Material.color(Material.Red, Material.Shade900)
                             Label {
                                 anchors.centerIn: parent

@@ -10,6 +10,7 @@ SpinBox {
 
     background: Rectangle {
         radius: 0
+        border.width: 0
         color: theme.surface
         opacity: control.enabled ? 1.0 : 0.45
     }

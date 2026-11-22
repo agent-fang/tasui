@@ -13,6 +13,7 @@ Button {
 
     background: Rectangle {
         radius: 0
+        border.width: 0
         color: control.highlighted
                ? theme.accent
                : (control.down ? theme.selection : theme.surface)

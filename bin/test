@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+./bin/build
+
+status=0
+for size in 1440x960 960x640; do
+    width=${size%x*}
+    height=${size#*x}
+    dump="/tmp/tasui-geometry-${size}.json"
+    TASUI_WIDTH="$width" TASUI_HEIGHT="$height" TASUI_GEOMETRY="$dump" \
+        QT_QPA_PLATFORM=offscreen ./build/tasui
+    echo "== $size"
+    python3 tests/geometry_check.py "$dump" || status=1
+done
+
+exit "$status"
