@@ -97,10 +97,7 @@ void InputModel::applyMeta(int frameCount, const QVariantList &columns)
     }
     m_rows.resize(frameCount);
     for (int i = 0; i < m_rows.size(); i++) {
-        if (m_rows[i].isEmpty())
-            m_rows[i].resize(m_columns.size() + 1);
-        else
-            m_rows[i].resize(m_columns.size() + 1);
+        m_rows[i].resize(m_columns.size() + 1);
         m_rows[i][0] = i;
     }
     endResetModel();

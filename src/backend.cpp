@@ -116,8 +116,12 @@ void Backend::startSession(const QString &game, const QString &movie, bool recor
     QFile::remove(m_socketPath);
 
     QString program = qEnvironmentVariable("TASUI_BACKEND");
-    if (program.isEmpty())
-        program = QStringLiteral("/opt/libtas/usr/bin/libTAS");
+    if (program.isEmpty()) {
+        const QString local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                              + QStringLiteral("/libtas/usr/bin/libTAS");
+        program = QFileInfo::exists(local) ? local
+                                           : QStringLiteral("/opt/libtas/usr/bin/libTAS");
+    }
 
     QStringList arguments{
         QStringLiteral("--ipc"), m_socketPath,

@@ -247,6 +247,13 @@ ApplicationWindow {
                     }
                 }
 
+                Connections {
+                    target: backend.inputModel
+                    function onModelReset() {
+                        table.forceLayout()
+                    }
+                }
+
                 HorizontalHeaderView {
                     id: header
                     Layout.fillWidth: true

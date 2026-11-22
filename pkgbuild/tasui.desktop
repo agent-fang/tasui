@@ -5,6 +5,6 @@ Comment=Standalone control GUI and input editor for libTAS
 Exec=tasui
 Icon=tasui
 Terminal=false
-Categories=Utility;Game;
+Categories=Utility;
 Keywords=libTAS;TAS;speedrun;input;
 StartupWMClass=tasui
