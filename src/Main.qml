@@ -112,6 +112,15 @@ ApplicationWindow {
 
     menuBar: MenuBar {
         background: Rectangle { color: theme.background }
+        delegate: MenuBarItem {
+            id: barItem
+            implicitHeight: 32
+            font.pixelSize: 14
+            background: Rectangle {
+                radius: 0
+                color: barItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
+            }
+        }
         Menu {
             title: "文件"
             MenuItem { text: "打开可执行文件"; onTriggered: backend.browseGame() }
@@ -191,14 +200,13 @@ ApplicationWindow {
 
         handle: Rectangle {
             implicitWidth: 6
-            color: SplitView.hovered ? theme.accent : Qt.alpha(Material.foreground, 0.10)
+            color: SplitView.hovered || SplitView.pressed ? theme.accent : "transparent"
         }
 
         /* 输入区：整列 */
-        Frame {
+        Item {
             SplitView.preferredWidth: root.width * root.inputRatio
             SplitView.minimumWidth: 420
-            padding: 0
 
             ColumnLayout {
                 anchors.fill: parent
@@ -239,7 +247,7 @@ ApplicationWindow {
                     Layout.rightMargin: 8
                     spacing: 8
 
-                    TextField {
+                    SquareTextField {
                         id: markerText
                         Layout.preferredWidth: 200
                         placeholderText: "标记文本"
@@ -315,9 +323,7 @@ ApplicationWindow {
                                 || type === 15 || type === 17 || type === 19 || type === 21
                         }
 
-                        color: selected
-                               ? theme.selection
-                               : (row % 2 ? Qt.alpha(Material.foreground, 0.03) : "transparent")
+                        color: selected ? theme.selection : "transparent"
 
                         Text {
                             anchors.centerIn: parent
@@ -328,13 +334,6 @@ ApplicationWindow {
                             color: column < 2 ? Material.hintTextColor : Material.foreground
                             font.family: column === 1 ? "monospace" : "sans-serif"
                             font.pixelSize: 13
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            color: "transparent"
-                            border.width: selected ? 1 : 0
-                            border.color: theme.accent
                         }
 
                         MouseArea {
@@ -378,7 +377,7 @@ ApplicationWindow {
                                    : "")
                     }
 
-                    TextField {
+                    SquareTextField {
                         id: valueField
                         Layout.preferredWidth: 100
                         placeholderText: "值"
@@ -454,7 +453,7 @@ ApplicationWindow {
 
             handle: Rectangle {
                 implicitHeight: 6
-                color: SplitView.hovered ? theme.accent : Qt.alpha(Material.foreground, 0.10)
+                color: SplitView.hovered || SplitView.pressed ? theme.accent : "transparent"
             }
 
             Rectangle {
@@ -480,20 +479,15 @@ ApplicationWindow {
                     font.pixelSize: 20
                 }
 
-                Rectangle {
+                Label {
+                    id: overlay
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.margins: 10
-                    width: overlay.implicitWidth + 12
-                    height: overlay.implicitHeight + 8
-                    color: Qt.alpha("#000000", 0.55)
-
-                    Label {
-                        id: overlay
-                        anchors.centerIn: parent
-                        text: root.statusLabel(root.state.status) + " · 帧 " + (root.state.frame ?? 0)
-                        color: Material.foreground
-                    }
+                    text: root.statusLabel(root.state.status) + " · 帧 " + (root.state.frame ?? 0)
+                    color: "#ffffff"
+                    style: Text.Outline
+                    styleColor: "#000000"
                 }
 
                 Rectangle {
@@ -522,10 +516,9 @@ ApplicationWindow {
                 }
             }
 
-            Frame {
+            Item {
                 SplitView.preferredHeight: root.height * (1.0 - root.gameRatio)
                 SplitView.minimumHeight: 260
-                padding: 0
 
                 ScrollView {
                     anchors.fill: parent
@@ -545,7 +538,7 @@ ApplicationWindow {
                             Layout.rightMargin: 8
                             spacing: 8
                             Label { text: "可执行文件" }
-                            TextField {
+                            SquareTextField {
                                 Layout.fillWidth: true
                                 text: root.gamePath
                                 placeholderText: "游戏可执行文件路径"
@@ -560,7 +553,7 @@ ApplicationWindow {
                             Layout.rightMargin: 8
                             spacing: 8
                             Label { text: "参数" }
-                            TextField {
+                            SquareTextField {
                                 Layout.fillWidth: true
                                 text: root.gameArgs
                                 placeholderText: "游戏命令行参数"
@@ -576,7 +569,7 @@ ApplicationWindow {
                             Layout.rightMargin: 8
                             spacing: 8
                             Label { text: "电影文件"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            TextField {
+                            SquareTextField {
                                 width: 280
                                 text: root.moviePath
                                 placeholderText: "留空则使用 ~/.local/share/tasui/<游戏名>.ltm"
@@ -608,7 +601,7 @@ ApplicationWindow {
                             Layout.rightMargin: 8
                             spacing: 8
                             Label { text: "作者" }
-                            TextField {
+                            SquareTextField {
                                 Layout.fillWidth: true
                                 text: root.author
                                 placeholderText: "电影作者"
@@ -881,7 +874,7 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 6
 
-            TextField {
+            SquareTextField {
                 id: columnFilter
                 Layout.fillWidth: true
                 placeholderText: "筛选输入"

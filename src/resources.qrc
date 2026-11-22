@@ -4,5 +4,6 @@
         <file>SquareButton.qml</file>
         <file>SquareComboBox.qml</file>
         <file>SquareSpinBox.qml</file>
+        <file>SquareTextField.qml</file>
     </qresource>
 </RCC>

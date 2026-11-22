@@ -5,18 +5,18 @@ import QtQuick.Controls.Material
 Button {
     id: control
 
-    horizontalPadding: 14
-    verticalPadding: 8
+    implicitHeight: 36
+    horizontalPadding: 12
+    verticalPadding: 6
+    font.pixelSize: 14
 
     background: Rectangle {
         radius: 0
         color: control.highlighted
                ? theme.accent
-               : (control.down ? Qt.alpha(Material.foreground, 0.20)
-                               : Qt.alpha(Material.foreground, 0.07))
+               : (control.down ? theme.selection : theme.surface)
         border.width: 1
-        border.color: control.highlighted ? theme.accent
-                                          : Qt.alpha(Material.foreground, 0.25)
+        border.color: control.highlighted ? theme.accent : theme.border
         opacity: control.enabled ? 1.0 : 0.45
     }
 

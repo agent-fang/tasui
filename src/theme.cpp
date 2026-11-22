@@ -59,6 +59,8 @@ void Theme::reload()
         readColor(QStringLiteral("foreground"), m_foreground);
         readColor(QStringLiteral("muted"), m_muted);
         readColor(QStringLiteral("selection"), m_selection);
+        readColor(QStringLiteral("lighter_background"), m_surface);
+        readColor(QStringLiteral("muted"), m_border);
     }
 
     QProcess hyprctl;

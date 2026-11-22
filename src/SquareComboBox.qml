@@ -5,12 +5,14 @@ import QtQuick.Controls.Material
 ComboBox {
     id: control
     implicitWidth: 140
+    implicitHeight: 36
+    font.pixelSize: 14
 
     background: Rectangle {
         radius: 0
-        color: Qt.alpha(Material.foreground, 0.07)
+        color: theme.surface
         border.width: 1
-        border.color: Qt.alpha(Material.foreground, 0.25)
+        border.color: theme.border
         opacity: control.enabled ? 1.0 : 0.45
     }
 }

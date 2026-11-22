@@ -14,6 +14,8 @@ class Theme : public QObject
     Q_PROPERTY(QString foreground READ foreground NOTIFY changed)
     Q_PROPERTY(QString muted READ muted NOTIFY changed)
     Q_PROPERTY(QString selection READ selection NOTIFY changed)
+    Q_PROPERTY(QString surface READ surface NOTIFY changed)
+    Q_PROPERTY(QString border READ border NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
 public:
@@ -24,6 +26,8 @@ public:
     QString foreground() const { return m_foreground; }
     QString muted() const { return m_muted; }
     QString selection() const { return m_selection; }
+    QString surface() const { return m_surface; }
+    QString border() const { return m_border; }
     int radius() const { return m_radius; }
 
 signals:
@@ -38,6 +42,8 @@ private:
     QString m_foreground = QStringLiteral("#a9b1d6");
     QString m_muted = QStringLiteral("#414868");
     QString m_selection = QStringLiteral("#292e42");
+    QString m_surface = QStringLiteral("#24283b");
+    QString m_border = QStringLiteral("#414868");
     int m_radius = 0;
     QFileSystemWatcher m_watcher;
 };
