@@ -26,6 +26,7 @@ class Backend : public QObject
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString initialGame READ initialGame CONSTANT)
     Q_PROPERTY(QString initialMovie READ initialMovie CONSTANT)
+    Q_PROPERTY(QVariantList markers READ markers NOTIFY markersChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -38,6 +39,7 @@ public:
     QString error() const { return m_error; }
     QString initialGame() const { return m_initialGame; }
     QString initialMovie() const { return m_initialMovie; }
+    QVariantList markers() const { return m_markers; }
 
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
@@ -58,6 +60,17 @@ public:
     Q_INVOKABLE void browseGame();
     Q_INVOKABLE void browseMovie();
     Q_INVOKABLE QString defaultMoviePath(const QString &game) const;
+    Q_INVOKABLE void showNative(const QString &name);
+    Q_INVOKABLE void setSpeed(int divisor);
+    Q_INVOKABLE void takeScreenshot();
+    Q_INVOKABLE void addMarker(int frame, const QString &text);
+    Q_INVOKABLE void removeMarker(int frame);
+    Q_INVOKABLE void refreshMarkers();
+    Q_INVOKABLE void toggleEncode();
+    Q_INVOKABLE void setAutoRestart(bool on);
+    Q_INVOKABLE void setPauseAtFrame(int frame);
+    Q_INVOKABLE void setFastForwardMode(int mode);
+    Q_INVOKABLE void setFastForwardRender(int render);
 
 signals:
     void stateChanged();
@@ -65,6 +78,8 @@ signals:
     void connectedChanged();
     void errorChanged();
     void pathBrowsed(const QString &kind, const QString &path);
+    void markersChanged();
+    void screenshotTaken(const QString &path);
 
 private:
     using Callback = std::function<void(const QJsonObject &)>;
@@ -95,6 +110,7 @@ private:
     QString m_initialMovie;
     QString m_runtimeDir;
     QString m_socketPath;
+    QVariantList m_markers;
 };
 
 #endif

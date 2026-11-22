@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QProcessEnvironment>
+#include <QDateTime>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -57,6 +58,10 @@ Backend::Backend(QObject *parent)
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         m_pollTimer->stop();
         m_connectTimer->stop();
+        m_state.clear();
+        m_lastFrameCount = -1;
+        m_inputModel->clear();
+        emit stateChanged();
         emit sessionRunningChanged();
         if (status == QProcess::CrashExit)
             setError(QStringLiteral("libTAS backend crashed"));
@@ -130,7 +135,7 @@ void Backend::startSession(const QString &game, const QString &movie, bool recor
     };
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
     env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("x11"));
     const QString backendDir = QFileInfo(program).absolutePath();
     const QString soPath = backendDir + QStringLiteral("/libtas.so");
@@ -220,6 +225,7 @@ void Backend::onSocketConnected()
     request(QStringLiteral("control.start"));
     request(QStringLiteral("editor.setVisible"), {{QStringLiteral("visible"), true}});
     refreshInputs();
+    refreshMarkers();
     m_pollTimer->start();
 }
 
@@ -305,6 +311,94 @@ void Backend::setState(const QJsonObject &state)
     const int frames = state.value(QStringLiteral("movieFrames")).toInt(-1);
     if (frames != m_lastFrameCount)
         refreshInputs();
+}
+
+void Backend::refreshMarkers()
+{
+    request(QStringLiteral("markers.list"), {}, [this](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool())
+            return;
+        const QJsonArray markers = response.value(QStringLiteral("result")).toObject()
+                                       .value(QStringLiteral("markers")).toArray();
+        QVariantList list;
+        for (const QJsonValue &value : markers) {
+            const QJsonObject marker = value.toObject();
+            QVariantMap entry;
+            entry.insert(QStringLiteral("frame"), marker.value(QStringLiteral("frame")).toInt());
+            entry.insert(QStringLiteral("text"), marker.value(QStringLiteral("text")).toString());
+            entry.insert(QStringLiteral("label"),
+                         QStringLiteral("%1  %2").arg(marker.value(QStringLiteral("frame")).toInt())
+                             .arg(marker.value(QStringLiteral("text")).toString()));
+            list.append(entry);
+        }
+        m_markers = list;
+        emit markersChanged();
+    });
+}
+
+void Backend::addMarker(int frame, const QString &text)
+{
+    request(QStringLiteral("markers.add"),
+            {{QStringLiteral("frame"), frame}, {QStringLiteral("text"), text}},
+            [this](const QJsonObject &response) {
+                if (response.value(QStringLiteral("ok")).toBool())
+                    refreshMarkers();
+            });
+}
+
+void Backend::removeMarker(int frame)
+{
+    request(QStringLiteral("markers.remove"), {{QStringLiteral("frame"), frame}},
+            [this](const QJsonObject &response) {
+                if (response.value(QStringLiteral("ok")).toBool())
+                    refreshMarkers();
+            });
+}
+
+void Backend::showNative(const QString &name)
+{
+    request(QStringLiteral("native.show"), {{QStringLiteral("window"), name}});
+}
+
+void Backend::setSpeed(int divisor)
+{
+    request(QStringLiteral("control.speed"), {{QStringLiteral("divisor"), divisor}});
+}
+
+void Backend::toggleEncode()
+{
+    request(QStringLiteral("control.encode"));
+}
+
+void Backend::setAutoRestart(bool on)
+{
+    request(QStringLiteral("control.autoRestart"), {{QStringLiteral("on"), on}});
+}
+
+void Backend::setPauseAtFrame(int frame)
+{
+    request(QStringLiteral("control.pauseAtFrame"), {{QStringLiteral("frame"), frame}});
+}
+
+void Backend::setFastForwardMode(int mode)
+{
+    request(QStringLiteral("control.fastforwardMode"), {{QStringLiteral("mode"), mode}});
+}
+
+void Backend::setFastForwardRender(int render)
+{
+    request(QStringLiteral("control.fastforwardRender"), {{QStringLiteral("render"), render}});
+}
+
+void Backend::takeScreenshot()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)
+                        + QStringLiteral("/tasui");
+    QDir().mkpath(dir);
+    const QString path = dir + QStringLiteral("/tasui-%1.png")
+                                    .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+    request(QStringLiteral("control.screenshot"), {{QStringLiteral("path"), path}});
+    emit screenshotTaken(path);
 }
 
 void Backend::refreshInputs()
