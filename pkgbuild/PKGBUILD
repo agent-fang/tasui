@@ -1,7 +1,7 @@
 pkgname=tasui
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Standalone control GUI and input editor for libTAS"
+pkgdesc="Standalone control GUI and input editor for the modified libTAS"
 arch=('x86_64')
 url="https://example.invalid/tasui"
 license=('MIT')

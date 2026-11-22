@@ -9,7 +9,7 @@ ApplicationWindow {
     visible: true
     width: 1280
     height: 900
-    title: "tasui"
+    title: "libTAS modified"
     color: Material.background
 
     Material.theme: Material.Dark

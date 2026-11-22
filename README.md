@@ -1,6 +1,6 @@
-# tasui
+# libTAS modified
 
-`tasui` 是 libTAS 的独立 Qt6/QML 图形界面：Wayland 原生、跟随 Omarchy 主题，底部固定输入编辑器。
+`libTAS modified`（二进制 `tasui`）是 libTAS 的独立 Qt6/QML 图形界面：Wayland 原生、跟随 Omarchy 主题，底部固定输入编辑器。
 
 ![tasui](docs/screenshot.png)
 
