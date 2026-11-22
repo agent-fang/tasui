@@ -35,6 +35,7 @@ public:
     int columnType(int column) const;
     int valueAt(int frame, int column) const;
     bool columnLocked(int column) const;
+    Q_INVOKABLE int plusColumn() const { return m_columns.size() + 2; }
     Q_INVOKABLE bool columnFlag(int column, const QString &flag) const;
     Q_INVOKABLE void setColumnFlag(int column, const QString &flag, bool on);
 

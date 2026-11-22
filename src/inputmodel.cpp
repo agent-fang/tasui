@@ -12,7 +12,7 @@ int InputModel::rowCount(const QModelIndex &parent) const
 
 int InputModel::columnCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : m_columns.size() + 2;
+    return parent.isValid() ? 0 : m_columns.size() + 3;
 }
 
 QVariant InputModel::data(const QModelIndex &index, int role) const
@@ -22,6 +22,8 @@ QVariant InputModel::data(const QModelIndex &index, int role) const
 
     const int row = index.row();
     const int column = index.column();
+    if (column >= m_columns.size() + 2)
+        return {};
     const int value = column == 0 ? m_rows.value(row).value(1, -1)
                                   : (column == 1 ? row : valueAt(row, column));
 
@@ -46,7 +48,7 @@ QVariant InputModel::headerData(int section, Qt::Orientation orientation, int ro
         return QStringLiteral("Frame");
     if (section - 2 < m_columns.size())
         return m_columns.at(section - 2).name;
-    return {};
+    return QStringLiteral("+");
 }
 
 Qt::ItemFlags InputModel::flags(const QModelIndex &index) const

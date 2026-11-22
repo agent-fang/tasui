@@ -44,6 +44,9 @@ ApplicationWindow {
     property bool selAutofire: false
     property string lastScreenshot: ""
     property string addColumnKind: "boolean"
+    property bool markersPanelVisible: true
+    property bool disableAutoScroll: false
+    property bool rewindSeek: true
 
     readonly property var state: backend.state
     readonly property bool connected: backend.connected
@@ -316,65 +319,102 @@ ApplicationWindow {
                     }
                 }
 
-                RowLayout {
+                MenuBar {
                     Layout.fillWidth: true
-                    Layout.margins: 8
-                    spacing: 8
+                    font.pixelSize: theme.fontSizeBody
+                    background: Rectangle {
+                        border.width: 0
+                        color: theme.background
+                    }
+                    delegate: MenuBarItem {
+                        id: editorBarItem
+                        implicitHeight: theme.controlHeight
+                        font.pixelSize: theme.fontSizeBody
+                        background: Rectangle {
+                            radius: 0
+                            border.width: 0
+                            color: editorBarItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
+                        }
+                    }
 
-                    SectionLabel { text: "Input Editor" }
-                    SquareButton {
-                        text: "+"
-                        enabled: root.connected
-                        onClicked: addColumnMenu.open()
-                        Menu {
-                            id: addColumnMenu
-                            MenuItem {
-                                text: "Add boolean input column"
-                                onTriggered: {
-                                    root.addColumnKind = "boolean"
-                                    backend.requestAvailableInputs()
-                                    addColumnDialog.open()
-                                }
+                    Menu {
+                        title: "Inputs"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem {
+                            text: "Add boolean input column"
+                            onTriggered: {
+                                root.addColumnKind = "boolean"
+                                backend.requestAvailableInputs()
+                                addColumnDialog.open()
                             }
-                            MenuItem {
-                                text: "Add analog input column"
-                                onTriggered: {
-                                    root.addColumnKind = "analog"
-                                    backend.requestAvailableInputs()
-                                    addColumnDialog.open()
-                                }
+                        }
+                        MenuItem {
+                            text: "Add analog input column"
+                            onTriggered: {
+                                root.addColumnKind = "analog"
+                                backend.requestAvailableInputs()
+                                addColumnDialog.open()
                             }
                         }
                     }
-                }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 8
-                    Layout.rightMargin: 8
-                    spacing: 8
-                    SquareButton {
-                        text: "Add marker"
-                        enabled: root.connected && root.selectedFrame >= 0
-                        onClicked: markerDialog.open()
+                    Menu {
+                        title: "Frames"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem {
+                            text: "Insert"
+                            enabled: root.connected && root.selectedFrame >= 0
+                            onTriggered: backend.insertFrames(root.selectedFrame, 1)
+                        }
+                        MenuItem {
+                            text: "Insert # frames"
+                            enabled: root.connected && root.selectedFrame >= 0
+                            onTriggered: insertFramesDialog.open()
+                        }
+                        MenuSeparator { }
+                        MenuItem {
+                            text: "Add marker"
+                            enabled: root.connected && root.selectedFrame >= 0
+                            onTriggered: markerDialog.open()
+                        }
+                        MenuItem {
+                            text: "Remove marker"
+                            enabled: root.connected && root.selectedFrame >= 0
+                            onTriggered: backend.removeMarker(root.selectedFrame)
+                        }
+                        MenuSeparator { }
+                        MenuItem {
+                            text: "Delete"
+                            enabled: root.connected && root.selectedFrame >= 0
+                            onTriggered: backend.removeFrames(root.selectedFrame, 1)
+                        }
                     }
-                    SquareButton {
-                        text: "Remove marker"
-                        enabled: root.connected && root.selectedFrame >= 0
-                        onClicked: backend.removeMarker(root.selectedFrame)
+
+                    Menu {
+                        title: "Panels"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem {
+                            text: "Markers"
+                            checkable: true
+                            checked: root.markersPanelVisible
+                            onTriggered: root.markersPanelVisible = checked
+                        }
                     }
-                    SquareComboBox {
-                        id: markerBox
-                        Layout.preferredWidth: 200
-                        Layout.minimumWidth: 140
-                        model: backend.markers
-                        textRole: "label"
-                        displayText: count > 0 ? currentText : "Markers"
-                        onActivated: {
-                            const marker = backend.markers[index]
-                            root.selectedFrame = marker.frame
-                            table.positionViewAtRow(marker.frame, 0)
-                            backend.seek(marker.frame)
+
+                    Menu {
+                        title: "Options"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem {
+                            text: "Disable autoscrolling"
+                            checkable: true
+                            checked: root.disableAutoScroll
+                            onTriggered: root.disableAutoScroll = checked
+                        }
+                        MenuItem {
+                            text: "Rewind seeks to current frame"
+                            checkable: true
+                            checked: root.rewindSeek
+                            onTriggered: root.rewindSeek = checked
                         }
                     }
                 }
@@ -386,13 +426,23 @@ ApplicationWindow {
                     }
                 }
 
-                HorizontalHeaderView {
-                    id: header
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 26
-                    syncView: table
-                    clip: true
-                }
+                    Layout.fillHeight: true
+                    spacing: 0
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 0
+
+                        HorizontalHeaderView {
+                            id: header
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 26
+                            syncView: table
+                            clip: true
+                        }
 
                 TableView {
                     id: table
@@ -404,8 +454,9 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
 
                     columnWidthProvider: function(column) {
-                        if (column === 0) return 44
-                        if (column === 1) return 70
+                        if (column === 0) return 20
+                        if (column === 1) return 80
+                        if (column === backend.inputModel.plusColumn()) return 20
                         return 150
                     }
                     rowHeightProvider: function(row) {
@@ -418,6 +469,7 @@ ApplicationWindow {
                         required property int value
 
                         readonly property bool selected: row === root.selectedFrame && column === root.selectedColumn
+                        readonly property bool plusColumn: column === backend.inputModel.plusColumn()
                         readonly property bool isBoolean: {
                             const type = backend.inputModel.columnType(column)
                             return type === 0 || type === 5 || type === 10
@@ -429,30 +481,61 @@ ApplicationWindow {
 
                         Text {
                             anchors.centerIn: parent
-                            text: column === 0
-                                  ? (value > 0 ? (value === 10 ? "B" : String(value)) : "")
-                                  : (column === 1 ? String(row)
-                                                  : (isBoolean ? (value ? "●" : "") : String(value)))
+                            text: plusColumn
+                                  ? ""
+                                  : (column === 0
+                                     ? (value > 0 ? (value === 10 ? "B" : String(value)) : "")
+                                     : (column === 1 ? String(row)
+                                                     : (isBoolean ? (value ? "●" : "") : String(value))))
                             color: column < 2 ? Material.hintTextColor : Material.foreground
                             font.pixelSize: theme.fontSizeBody
                         }
 
+                        Rectangle {
+                            anchors.right: parent.right
+                            width: 1
+                            height: parent.height
+                            color: theme.border
+                            opacity: 0.5
+                        }
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: theme.border
+                            opacity: 0.5
+                        }
+
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: {
-                                if (column < 2) {
-                                    root.selectedFrame = row
-                                    root.selectedColumn = -1
-                                    backend.seek(row)
-                                    return
-                                }
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+                            function selectCell() {
                                 root.selectedFrame = row
                                 root.selectedColumn = column
-                                root.selLocked = backend.inputModel.columnFlag(column, "locked")
-                                root.selAutohold = backend.inputModel.columnFlag(column, "autohold")
-                                root.selAutofire = backend.inputModel.columnFlag(column, "autofire")
-                                valueField.text = value
-                                backend.seek(row)
+                                if (column >= 2) {
+                                    root.selLocked = backend.inputModel.columnFlag(column, "locked")
+                                    root.selAutohold = backend.inputModel.columnFlag(column, "autohold")
+                                    root.selAutofire = backend.inputModel.columnFlag(column, "autofire")
+                                }
+                            }
+
+                            onClicked: function(mouse) {
+                                if (mouse.button !== Qt.LeftButton)
+                                    return
+                                if (plusColumn) {
+                                    addColumnMenu.popup()
+                                    return
+                                }
+                                selectCell()
+                                if (root.rewindSeek)
+                                    backend.seek(row)
+                            }
+                            onPressed: function(mouse) {
+                                if (mouse.button !== Qt.RightButton || column < 2)
+                                    return
+                                selectCell()
+                                columnMenu.popup()
                             }
                             onDoubleClicked: {
                                 if (column < 2)
@@ -463,12 +546,60 @@ ApplicationWindow {
                         }
                     }
                 }
+                    }
 
-                Flow {
+                    ColumnLayout {
+                        visible: root.markersPanelVisible
+                        Layout.preferredWidth: 170
+                        Layout.fillHeight: true
+                        spacing: 0
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 36
+                            border.width: 0
+                            color: theme.surface
+                            Label {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                verticalAlignment: Text.AlignVCenter
+                                text: "Markers"
+                            }
+                        }
+
+                        ListView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            model: backend.markers
+                            delegate: ItemDelegate {
+                                required property var modelData
+                                width: ListView.view.width
+                                implicitHeight: theme.controlHeight
+                                text: modelData.label
+                                onClicked: {
+                                    root.selectedFrame = modelData.frame
+                                    table.positionViewAtRow(modelData.frame, 0)
+                                    if (root.rewindSeek)
+                                        backend.seek(modelData.frame)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Connections {
+                    target: backend
+                    function onStateChanged() {
+                        if (!root.disableAutoScroll && root.state.frame >= 0)
+                            table.positionViewAtRow(root.state.frame, TableView.Contain)
+                    }
+                }
+
+                RowLayout {
                     Layout.fillWidth: true
                     Layout.margins: 8
                     spacing: 8
-
                     Label {
                         height: 36
                         verticalAlignment: Text.AlignVCenter
@@ -476,20 +607,47 @@ ApplicationWindow {
                               ? "No frame selected"
                               : "1 frame selected"
                     }
-                    SquareCheckBox {
+                    Item { Layout.fillWidth: true }
+                }
+
+                Menu {
+                    id: addColumnMenu
+                    MenuItem {
+                        text: "Add boolean input column"
+                        onTriggered: {
+                            root.addColumnKind = "boolean"
+                            backend.requestAvailableInputs()
+                            addColumnDialog.open()
+                        }
+                    }
+                    MenuItem {
+                        text: "Add analog input column"
+                        onTriggered: {
+                            root.addColumnKind = "analog"
+                            backend.requestAvailableInputs()
+                            addColumnDialog.open()
+                        }
+                    }
+                }
+
+                Menu {
+                    id: columnMenu
+                    MenuItem {
                         text: "Lock input column"
-                        visible: root.selectedColumn >= 2
+                        checkable: true
                         checked: root.selLocked
-                        onToggled: {
+                        enabled: root.selectedColumn >= 2
+                        onTriggered: {
                             root.selLocked = checked
                             backend.setInputFlag(root.selectedColumn, "locked", checked)
                         }
                     }
-                    SquareCheckBox {
+                    MenuItem {
                         text: "Auto-hold"
-                        visible: root.selectedColumn >= 2
+                        checkable: true
                         checked: root.selAutohold
-                        onToggled: {
+                        enabled: root.selectedColumn >= 2
+                        onTriggered: {
                             root.selAutohold = checked
                             backend.setInputFlag(root.selectedColumn, "autohold", checked)
                             if (checked && root.selAutofire) {
@@ -498,11 +656,12 @@ ApplicationWindow {
                             }
                         }
                     }
-                    SquareCheckBox {
+                    MenuItem {
                         text: "Auto-fire"
-                        visible: root.selectedColumn >= 2
+                        checkable: true
                         checked: root.selAutofire
-                        onToggled: {
+                        enabled: root.selectedColumn >= 2
+                        onTriggered: {
                             root.selAutofire = checked
                             backend.setInputFlag(root.selectedColumn, "autofire", checked)
                             if (checked && root.selAutohold) {
@@ -510,23 +669,6 @@ ApplicationWindow {
                                 backend.setInputFlag(root.selectedColumn, "autohold", false)
                             }
                         }
-                    }
-
-                    SquareSpinBox {
-                        id: countBox
-                        from: 1
-                        to: 999
-                        value: 1
-                    }
-                    SquareButton {
-                        text: "Insert frames"
-                        enabled: root.connected && root.selectedFrame >= 0
-                        onClicked: backend.insertFrames(root.selectedFrame, countBox.value)
-                    }
-                    SquareButton {
-                        text: "Delete"
-                        enabled: root.connected && root.selectedFrame >= 0
-                        onClicked: backend.removeFrames(root.selectedFrame, countBox.value)
                     }
                 }
             }
@@ -865,6 +1007,39 @@ ApplicationWindow {
                                 text: backend.error
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: insertFramesDialog
+        title: "Insert # frames"
+        modal: true
+        width: 360
+        height: 160
+        anchors.centerIn: Overlay.overlay
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+            SquareSpinBox {
+                id: insertFrameCount
+                Layout.fillWidth: true
+                from: 1
+                to: 999
+                value: 1
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 8
+                SquareButton { text: "Cancel"; onClicked: insertFramesDialog.close() }
+                SquareButton {
+                    text: "OK"
+                    onClicked: {
+                        backend.insertFrames(root.selectedFrame, insertFrameCount.value)
+                        insertFramesDialog.close()
                     }
                 }
             }
