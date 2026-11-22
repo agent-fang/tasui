@@ -41,9 +41,9 @@ QVariant InputModel::headerData(int section, Qt::Orientation orientation, int ro
         return section;
 
     if (section == 0)
-        return QStringLiteral("存档");
+        return QString();
     if (section == 1)
-        return QStringLiteral("帧");
+        return QStringLiteral("Frame");
     if (section - 2 < m_columns.size())
         return m_columns.at(section - 2).name;
     return {};
