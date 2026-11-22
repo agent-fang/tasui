@@ -4,9 +4,9 @@ import QtQuick.Controls.Material
 
 SpinBox {
     id: control
-    implicitHeight: 36
-    height: 36
-    font.pixelSize: 14
+    implicitHeight: theme.controlHeight
+    height: theme.controlHeight
+    font.pixelSize: theme.fontSizeBody
 
     background: Rectangle {
         radius: 0

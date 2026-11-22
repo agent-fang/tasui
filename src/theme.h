@@ -16,6 +16,12 @@ class Theme : public QObject
     Q_PROPERTY(QString selection READ selection NOTIFY changed)
     Q_PROPERTY(QString surface READ surface NOTIFY changed)
     Q_PROPERTY(QString border READ border NOTIFY changed)
+    Q_PROPERTY(int fontSizeCaption READ fontSizeCaption NOTIFY changed)
+    Q_PROPERTY(int fontSizeBody READ fontSizeBody NOTIFY changed)
+    Q_PROPERTY(int fontSizeHeading READ fontSizeHeading NOTIFY changed)
+    Q_PROPERTY(int fontSizeTitle READ fontSizeTitle NOTIFY changed)
+    Q_PROPERTY(int spacing READ spacing NOTIFY changed)
+    Q_PROPERTY(int controlHeight READ controlHeight NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
 public:
@@ -28,6 +34,12 @@ public:
     QString selection() const { return m_selection; }
     QString surface() const { return m_surface; }
     QString border() const { return m_border; }
+    int fontSizeCaption() const { return 12; }
+    int fontSizeBody() const { return 14; }
+    int fontSizeHeading() const { return 16; }
+    int fontSizeTitle() const { return 20; }
+    int spacing() const { return 8; }
+    int controlHeight() const { return 36; }
     int radius() const { return m_radius; }
 
 signals:

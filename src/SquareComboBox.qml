@@ -5,9 +5,9 @@ import QtQuick.Controls.Material
 ComboBox {
     id: control
     implicitWidth: 140
-    implicitHeight: 36
-    height: 36
-    font.pixelSize: 14
+    implicitHeight: theme.controlHeight
+    height: theme.controlHeight
+    font.pixelSize: theme.fontSizeBody
     padding: 0
     leftPadding: 10
     rightPadding: 28

@@ -5,10 +5,10 @@ import QtQuick.Controls.Material
 Button {
     id: control
 
-    implicitHeight: 36
+    implicitHeight: theme.controlHeight
     horizontalPadding: 12
     verticalPadding: 6
-    font.pixelSize: 14
+    font.pixelSize: theme.fontSizeBody
 
     background: Rectangle {
         radius: 0

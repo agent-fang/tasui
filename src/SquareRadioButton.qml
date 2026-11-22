@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 
 RadioButton {
-    implicitHeight: 36
-    font.pixelSize: 14
+    implicitHeight: theme.controlHeight
+    font.pixelSize: theme.fontSizeBody
     spacing: 8
 }

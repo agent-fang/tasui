@@ -7,5 +7,6 @@
         <file>SquareTextField.qml</file>
         <file>SquareCheckBox.qml</file>
         <file>SquareRadioButton.qml</file>
+        <file>SectionLabel.qml</file>
     </qresource>
 </RCC>

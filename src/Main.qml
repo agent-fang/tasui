@@ -12,6 +12,7 @@ ApplicationWindow {
     height: 960
     title: "libTAS modified"
     color: Material.background
+    font.pixelSize: theme.fontSizeBody
 
     Material.theme: Material.Dark
     Material.background: theme.background
@@ -115,7 +116,7 @@ ApplicationWindow {
         delegate: MenuBarItem {
             id: barItem
             implicitHeight: 32
-            font.pixelSize: 14
+            font.pixelSize: theme.fontSizeBody
             background: Rectangle {
                 radius: 0
                 color: barItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
@@ -181,16 +182,19 @@ ApplicationWindow {
             anchors.rightMargin: 8
             spacing: 16
 
-            Label { text: root.statusLabel(root.state.status) }
-            Label { text: "帧 " + (root.state.frame ?? 0) + " / " + (root.state.movieFrames ?? 0) }
-            Label { text: "当前时间 " + root.currentTime() }
-            Label { text: "当前帧率 " + ((root.state.currentFpsDen ?? 0) > 0
-                                         ? ((root.state.currentFpsNum ?? 0) + "/" + root.state.currentFpsDen)
-                                         : "-/-") }
-            Label { text: "电影长度 " + root.movieLength() }
-            Label { text: "重录 " + (root.state.rerecords ?? 0) }
+            Label { text: root.statusLabel(root.state.status); font.pixelSize: theme.fontSizeCaption }
+            Label { text: "帧 " + (root.state.frame ?? 0) + " / " + (root.state.movieFrames ?? 0); font.pixelSize: theme.fontSizeCaption }
+            Label { text: "当前时间 " + root.currentTime(); font.pixelSize: theme.fontSizeCaption }
+            Label {
+                text: "当前帧率 " + ((root.state.currentFpsDen ?? 0) > 0
+                                     ? ((root.state.currentFpsNum ?? 0) + "/" + root.state.currentFpsDen)
+                                     : "-/-")
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label { text: "电影长度 " + root.movieLength(); font.pixelSize: theme.fontSizeCaption }
+            Label { text: "重录 " + (root.state.rerecords ?? 0); font.pixelSize: theme.fontSizeCaption }
             Item { Layout.fillWidth: true }
-            Label { text: root.lastScreenshot; elide: Text.ElideMiddle; Layout.maximumWidth: 500 }
+            Label { text: root.lastScreenshot; elide: Text.ElideMiddle; Layout.maximumWidth: 500; font.pixelSize: theme.fontSizeCaption }
         }
     }
 
@@ -217,7 +221,7 @@ ApplicationWindow {
                     Layout.margins: 8
                     spacing: 8
 
-                    Label { text: "输入编辑器"; font.bold: true }
+                    SectionLabel { text: "输入编辑器" }
                     Label {
                         text: "点击帧回退/定位，双击切换布尔输入"
                         color: Material.hintTextColor
@@ -333,7 +337,7 @@ ApplicationWindow {
                                                   : (isBoolean ? (value ? "●" : "") : String(value)))
                             color: column < 2 ? Material.hintTextColor : Material.foreground
                             font.family: column === 1 ? "monospace" : "sans-serif"
-                            font.pixelSize: 13
+                            font.pixelSize: theme.fontSizeBody
                         }
 
                         MouseArea {
@@ -476,18 +480,19 @@ ApplicationWindow {
                     visible: backend.previewSource.length === 0
                     text: root.connected ? "游戏画面" : "未连接游戏"
                     color: Material.hintTextColor
-                    font.pixelSize: 20
+                    font.pixelSize: theme.fontSizeTitle
                 }
 
                 Label {
                     id: overlay
                     anchors.top: parent.top
                     anchors.left: parent.left
-                    anchors.margins: 10
+                    anchors.margins: 8
                     text: root.statusLabel(root.state.status) + " · 帧 " + (root.state.frame ?? 0)
                     color: "#ffffff"
                     style: Text.Outline
                     styleColor: "#000000"
+                    font.pixelSize: theme.fontSizeCaption
                 }
 
                 Rectangle {
@@ -527,11 +532,11 @@ ApplicationWindow {
 
                     ColumnLayout {
                         width: parent.width
-                        spacing: 6
+                        spacing: theme.spacing
                         Layout.margins: 8
                         Layout.bottomMargin: 16
 
-                        Label { text: "游戏执行"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 6 }
+                        SectionLabel { text: "游戏执行"; Layout.leftMargin: 8; Layout.topMargin: 8 }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -562,7 +567,7 @@ ApplicationWindow {
                             }
                         }
 
-                        Label { text: "电影录制"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
+                        SectionLabel { text: "电影录制"; Layout.leftMargin: 8; Layout.topMargin: 8 }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -627,7 +632,7 @@ ApplicationWindow {
                             Label { text: "重录次数: " + (root.state.rerecords ?? 0) }
                         }
 
-                        Label { text: "传输"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
+                        SectionLabel { text: "传输"; Layout.leftMargin: 8; Layout.topMargin: 8 }
 
                         Flow {
                             Layout.fillWidth: true
@@ -740,7 +745,7 @@ ApplicationWindow {
                             }
                         }
 
-                        Label { text: "选项"; font.bold: true; Layout.leftMargin: 8; Layout.topMargin: 4 }
+                        SectionLabel { text: "选项"; Layout.leftMargin: 8; Layout.topMargin: 8 }
 
                         Flow {
                             Layout.fillWidth: true

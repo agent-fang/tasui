@@ -5,12 +5,12 @@ import QtQuick.Controls.Material
 TextField {
     id: control
 
-    implicitHeight: 36
+    implicitHeight: theme.controlHeight
     leftPadding: 10
     rightPadding: 10
     topPadding: 0
     bottomPadding: 0
-    font.pixelSize: 14
+    font.pixelSize: theme.fontSizeBody
     verticalAlignment: TextInput.AlignVCenter
     color: Material.foreground
     selectionColor: theme.accent
