@@ -4,6 +4,10 @@
 
 ![tasui](docs/screenshot.png)
 
+## 图标与归属
+
+桌面图标使用 libTAS 原始 `libTAS.svg`（作者 Clément Gallet，GPL-3.0-or-later），未改绘。代码为 MIT；该图标遵循其 GPL 许可。
+
 ## 组成
 
 - `tasui`：Qt6/QML 前端（本仓库）。
