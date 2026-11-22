@@ -6,6 +6,8 @@ Rules:
 2. Controls that sit next to each other in a row share the same top and bottom.
 3. No large rectangle keeps a border line or rounded corners.
 4. No QQuickFrame containers remain.
+5. The game preview is exactly 1280x720 (1:1 for a 720p game).
+6. Every control lies inside the window bounds.
 
 Exit status 0 when all rules pass.
 """
@@ -80,6 +82,30 @@ def main(path):
                     f"{norm_class(second['class'])} ({second['x']:.1f},{second['y']:.1f},"
                     f"{second['w']:.1f}x{second['h']:.1f})"
                 )
+
+    window_width = data["width"]
+    window_height = data["height"]
+
+    previews = [
+        entry for entry in items
+        if entry["class"] == "QQuickImage"
+        and abs(entry["w"] - 1280.0) <= TOLERANCE
+        and abs(entry["h"] - 720.0) <= TOLERANCE
+    ]
+    if not previews:
+        failures.append("game preview is not 1280x720")
+
+    for entry in controls:
+        if (
+            entry["x"] < -TOLERANCE
+            or entry["y"] < -TOLERANCE
+            or entry["x"] + entry["w"] > window_width + TOLERANCE
+            or entry["y"] + entry["h"] > window_height + TOLERANCE
+        ):
+            failures.append(
+                f"control outside window: {norm_class(entry['class'])} at "
+                f"({entry['x']:.1f},{entry['y']:.1f},{entry['w']:.1f}x{entry['h']:.1f})"
+            )
 
     rectangles = [entry for entry in items if entry["class"] == "QQuickRectangle"]
 

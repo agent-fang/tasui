@@ -10,8 +10,8 @@ ApplicationWindow {
     visible: true
     width: startupWidth
     height: startupHeight
-    minimumWidth: 960
-    minimumHeight: 640
+    minimumWidth: 1920
+    minimumHeight: 1080
     title: "libTAS modified"
     color: Material.background
     font.pixelSize: theme.fontSizeBody
@@ -47,11 +47,6 @@ ApplicationWindow {
 
     readonly property var state: backend.state
     readonly property bool connected: backend.connected
-
-    /* 默认比例：输入 52% / 右侧 48%；右侧内 游戏 45% / 功能 55%。
-     * 两条分隔条均可拖动调整。 */
-    readonly property real inputRatio: 0.52
-    readonly property real gameRatio: 0.45
 
     function movieLength() {
         const sec = root.state.movieLengthSec ?? 0
@@ -313,7 +308,7 @@ ApplicationWindow {
 
         /* 输入区：整列 */
         Item {
-            SplitView.preferredWidth: root.width * root.inputRatio
+            SplitView.preferredWidth: 634
             SplitView.minimumWidth: 420
 
             ColumnLayout {
@@ -536,10 +531,12 @@ ApplicationWindow {
             }
         }
 
-        /* 右列：上游戏、下功能 */
+        /* 右列：游戏 1280×720（1:1）在上，功能区在下 */
         SplitView {
             orientation: Qt.Vertical
-            SplitView.minimumWidth: 420
+            SplitView.preferredWidth: 1280
+            SplitView.maximumWidth: 1280
+            SplitView.minimumWidth: 640
 
             handle: Rectangle {
                 implicitHeight: 6
@@ -549,17 +546,19 @@ ApplicationWindow {
             }
 
             Rectangle {
-                SplitView.preferredHeight: root.height * root.gameRatio
-                SplitView.minimumHeight: 220
+                SplitView.preferredHeight: 720
+                SplitView.minimumHeight: 240
                 color: "#000000"
                 border.width: 0
+                clip: true
 
                 Image {
                     id: preview
-                    anchors.fill: parent
-                    anchors.margins: 6
+                    width: 1280
+                    height: 720
+                    anchors.centerIn: parent
                     source: backend.previewSource
-                    fillMode: Image.PreserveAspectFit
+                    fillMode: Image.Pad
                     asynchronous: true
                     cache: false
                 }
@@ -592,8 +591,7 @@ ApplicationWindow {
             }
 
             Item {
-                SplitView.preferredHeight: root.height * (1.0 - root.gameRatio)
-                SplitView.minimumHeight: 260
+                SplitView.minimumHeight: 240
 
                 ScrollView {
                     anchors.fill: parent
@@ -602,7 +600,7 @@ ApplicationWindow {
 
                     ColumnLayout {
                         width: parent.width
-                        spacing: theme.spacing
+                        spacing: 8
                         Layout.margins: 8
                         Layout.bottomMargin: 16
 
@@ -678,172 +676,184 @@ ApplicationWindow {
                             }
                         }
 
-                        SectionLabel { text: "Game execution"; Layout.leftMargin: 8; Layout.topMargin: 8 }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            Label { text: "Game executable" }
-                            SquareTextField {
-                                Layout.fillWidth: true
-                                text: root.gamePath
-                                onTextEdited: root.gamePath = text
-                            }
-                            SquareButton { text: "Browse..."; onClicked: backend.browseGame() }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            Label { text: "Command-line options" }
-                            SquareTextField {
-                                Layout.fillWidth: true
-                                text: root.gameArgs
-                                onTextEdited: root.gameArgs = text
-                            }
-                        }
-
-                        SectionLabel { text: "Movie recording"; Layout.leftMargin: 8; Layout.topMargin: 8 }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            Label { text: "Movie file:" }
-                            SquareTextField {
-                                Layout.fillWidth: true
-                                text: root.moviePath
-                                onTextEdited: root.moviePath = text
-                            }
-                            SquareButton { text: "Browse..."; onClicked: backend.browseMovie() }
-                        }
-
                         Flow {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            SquareCheckBox {
-                                text: "Movie recording"
-                                checked: root.recordingEnabled
-                                onToggled: root.recordingEnabled = checked
-                            }
-                            Label { text: "Movie status"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareRadioButton {
-                                text: "Recording"
-                                checked: root.recording
-                                enabled: root.recordingEnabled && !backend.sessionRunning
-                                onToggled: if (checked) root.recording = true
-                            }
-                            SquareRadioButton {
-                                text: "Playback"
-                                checked: !root.recording
-                                enabled: root.recordingEnabled && !backend.sessionRunning
-                                onToggled: if (checked) root.recording = false
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            Label { text: "Authors:" }
-                            SquareTextField {
-                                Layout.fillWidth: true
-                                text: root.author
-                                onTextEdited: root.author = text
-                            }
-                        }
-
-                        RowLayout {
                             Layout.fillWidth: true
                             Layout.leftMargin: 8
                             Layout.rightMargin: 8
                             spacing: 16
-                            Label { text: "Movie frame count: " + (root.state.movieFrames ?? 0) }
-                            Label { text: "Movie length: " + root.movieLength() }
-                            Label { text: "Rerecord count: " + (root.state.rerecords ?? 0) }
-                        }
 
-                        SectionLabel { text: "General options"; Layout.leftMargin: 8; Layout.topMargin: 8 }
+                            ColumnLayout {
+                                width: 310
+                                spacing: 8
 
-                        Flow {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 8
-                            RowLayout {
-                                spacing: 6
-                                Label { text: "Frames per second:"; height: 36; verticalAlignment: Text.AlignVCenter }
-                                SquareSpinBox {
-                                    from: 1
-                                    to: 1000000
-                                    editable: true
-                                    enabled: root.connected
-                                    value: root.fpsNum
-                                    onValueModified: root.fpsNum = value
+                                SectionLabel { text: "Game execution" }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label { text: "Game executable" }
+                                    SquareTextField {
+                                        Layout.fillWidth: true
+                                        text: root.gamePath
+                                        onTextEdited: root.gamePath = text
+                                    }
+                                    SquareButton { text: "Browse..."; onClicked: backend.browseGame() }
                                 }
-                                Label { text: "/"; height: 36; verticalAlignment: Text.AlignVCenter }
-                                SquareSpinBox {
-                                    from: 1
-                                    to: 1000000
-                                    editable: true
-                                    enabled: root.connected
-                                    value: root.fpsDen
-                                    onValueModified: root.fpsDen = value
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label { text: "Command-line options" }
+                                    SquareTextField {
+                                        Layout.fillWidth: true
+                                        text: root.gameArgs
+                                        onTextEdited: root.gameArgs = text
+                                    }
                                 }
                             }
-                            RowLayout {
-                                spacing: 6
-                                Label { text: "Elapsed time:"; height: 36; verticalAlignment: Text.AlignVCenter }
-                                SquareSpinBox {
-                                    from: 0
-                                    to: 2147483647
-                                    editable: true
-                                    enabled: root.connected
-                                    value: root.elapsedSec
-                                    onValueModified: root.elapsedSec = value
+
+                            ColumnLayout {
+                                width: 500
+                                spacing: 8
+
+                                SectionLabel { text: "Movie recording" }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label { text: "Movie file:" }
+                                    SquareTextField {
+                                        Layout.fillWidth: true
+                                        text: root.moviePath
+                                        onTextEdited: root.moviePath = text
+                                    }
+                                    SquareButton { text: "Browse..."; onClicked: backend.browseMovie() }
                                 }
-                                Label { text: "sec"; height: 36; verticalAlignment: Text.AlignVCenter }
-                                SquareSpinBox {
-                                    from: 0
-                                    to: 999999999
-                                    editable: true
-                                    enabled: root.connected
-                                    value: root.elapsedNsec
-                                    onValueModified: root.elapsedNsec = value
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    SquareCheckBox {
+                                        text: "Movie recording"
+                                        checked: root.recordingEnabled
+                                        onToggled: root.recordingEnabled = checked
+                                    }
+                                    Label { text: "Movie status"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareRadioButton {
+                                        text: "Recording"
+                                        checked: root.recording
+                                        enabled: root.recordingEnabled && !backend.sessionRunning
+                                        onToggled: if (checked) root.recording = true
+                                    }
+                                    SquareRadioButton {
+                                        text: "Playback"
+                                        checked: !root.recording
+                                        enabled: root.recordingEnabled && !backend.sessionRunning
+                                        onToggled: if (checked) root.recording = false
+                                    }
                                 }
-                                Label { text: "nsec"; height: 36; verticalAlignment: Text.AlignVCenter }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label { text: "Authors:" }
+                                    SquareTextField {
+                                        Layout.fillWidth: true
+                                        text: root.author
+                                        onTextEdited: root.author = text
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 16
+                                    Label { text: "Movie frame count: " + (root.state.movieFrames ?? 0) }
+                                    Label { text: "Movie length: " + root.movieLength() }
+                                    Label { text: "Rerecord count: " + (root.state.rerecords ?? 0) }
+                                }
                             }
-                            Label { text: "System time:"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                from: 0
-                                to: 2147483647
-                                editable: true
-                                enabled: root.connected
-                                value: root.realSec
-                                onValueModified: root.realSec = value
-                            }
-                            Label { text: "sec"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareSpinBox {
-                                from: 0
-                                to: 999999999
-                                editable: true
-                                enabled: root.connected
-                                value: root.realNsec
-                                onValueModified: root.realNsec = value
-                            }
-                            Label { text: "nsec"; height: 36; verticalAlignment: Text.AlignVCenter }
-                            SquareButton {
-                                text: "Set"
-                                enabled: root.connected
-                                onClicked: backend.setRealtime(root.realSec, root.realNsec)
+
+                            ColumnLayout {
+                                width: 420
+                                spacing: 8
+
+                                SectionLabel { text: "General options" }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Label { text: "Frames per second:"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareSpinBox {
+                                        from: 1
+                                        to: 1000000
+                                        editable: true
+                                        enabled: root.connected
+                                        value: root.fpsNum
+                                        onValueModified: root.fpsNum = value
+                                    }
+                                    Label { text: "/"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareSpinBox {
+                                        from: 1
+                                        to: 1000000
+                                        editable: true
+                                        enabled: root.connected
+                                        value: root.fpsDen
+                                        onValueModified: root.fpsDen = value
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Label { text: "Elapsed time:"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareSpinBox {
+                                        from: 0
+                                        to: 2147483647
+                                        editable: true
+                                        enabled: root.connected
+                                        value: root.elapsedSec
+                                        onValueModified: root.elapsedSec = value
+                                    }
+                                    Label { text: "sec"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareSpinBox {
+                                        from: 0
+                                        to: 999999999
+                                        editable: true
+                                        enabled: root.connected
+                                        value: root.elapsedNsec
+                                        onValueModified: root.elapsedNsec = value
+                                    }
+                                    Label { text: "nsec"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Label { text: "System time:"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareSpinBox {
+                                        from: 0
+                                        to: 2147483647
+                                        editable: true
+                                        enabled: root.connected
+                                        value: root.realSec
+                                        onValueModified: root.realSec = value
+                                    }
+                                    Label { text: "sec"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareSpinBox {
+                                        from: 0
+                                        to: 999999999
+                                        editable: true
+                                        enabled: root.connected
+                                        value: root.realNsec
+                                        onValueModified: root.realNsec = value
+                                    }
+                                    Label { text: "nsec"; height: 36; verticalAlignment: Text.AlignVCenter }
+                                    SquareButton {
+                                        text: "Set"
+                                        enabled: root.connected
+                                        onClicked: backend.setRealtime(root.realSec, root.realNsec)
+                                    }
+                                }
                             }
                         }
 

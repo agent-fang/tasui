@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 ./bin/build
 
 status=0
-for size in 1440x960 960x640; do
+for size in 1920x1080 2560x1440; do
     width=${size%x*}
     height=${size#*x}
     dump="/tmp/tasui-geometry-${size}.json"

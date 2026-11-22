@@ -81,9 +81,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("backend", &backend);
 
     const int startupWidth = qEnvironmentVariableIsSet("TASUI_WIDTH")
-        ? qEnvironmentVariableIntValue("TASUI_WIDTH") : 1440;
+        ? qEnvironmentVariableIntValue("TASUI_WIDTH") : 1920;
     const int startupHeight = qEnvironmentVariableIsSet("TASUI_HEIGHT")
-        ? qEnvironmentVariableIntValue("TASUI_HEIGHT") : 960;
+        ? qEnvironmentVariableIntValue("TASUI_HEIGHT") : 1080;
     engine.rootContext()->setContextProperty("startupWidth", startupWidth);
     engine.rootContext()->setContextProperty("startupHeight", startupHeight);
 
