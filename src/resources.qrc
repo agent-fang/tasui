@@ -2,5 +2,7 @@
     <qresource prefix="/">
         <file>Main.qml</file>
         <file>SquareButton.qml</file>
+        <file>SquareComboBox.qml</file>
+        <file>SquareSpinBox.qml</file>
     </qresource>
 </RCC>

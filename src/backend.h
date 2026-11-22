@@ -44,7 +44,7 @@ public:
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
 
-    Q_INVOKABLE void startSession(const QString &game, const QString &movie, bool recording);
+    Q_INVOKABLE void startSession(const QVariantMap &options);
     Q_INVOKABLE void attachToBackend(const QString &path);
     Q_INVOKABLE void stopSession();
     Q_INVOKABLE void pause(bool paused);
@@ -71,6 +71,11 @@ public:
     Q_INVOKABLE void setPauseAtFrame(int frame);
     Q_INVOKABLE void setFastForwardMode(int mode);
     Q_INVOKABLE void setFastForwardRender(int render);
+    Q_INVOKABLE void exportMovie(const QString &path);
+    Q_INVOKABLE void loadBranch(int slot);
+    Q_INVOKABLE void setMouseRelative(bool on);
+    Q_INVOKABLE void setInputFlag(int column, const QString &flag, bool on);
+    Q_INVOKABLE void setRealtime(int sec, int nsec);
 
 signals:
     void stateChanged();
@@ -110,6 +115,15 @@ private:
     QString m_initialMovie;
     QString m_runtimeDir;
     QString m_socketPath;
+    QString m_pendingAuthor;
+    QString m_pendingDebug;
+    bool m_pendingSkipSettings = false;
+    int m_pendingFpsNum = 60;
+    int m_pendingFpsDen = 1;
+    int m_pendingElapsedSec = 0;
+    int m_pendingElapsedNsec = 0;
+    int m_pendingRealSec = 0;
+    int m_pendingRealNsec = 0;
     QVariantList m_markers;
 };
 

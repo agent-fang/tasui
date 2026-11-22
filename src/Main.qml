@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: root
@@ -20,9 +21,22 @@ ApplicationWindow {
 
     property string gamePath: backend.initialGame
     property string moviePath: backend.initialMovie
+    property string gameArgs: ""
+    property string author: ""
     property bool recording: true
+    property bool skipSettings: false
+    property int debugIndex: 0
+    property int fpsNum: 60
+    property int fpsDen: 1
+    property int elapsedSec: 0
+    property int elapsedNsec: 0
+    property int realSec: 0
+    property int realNsec: 0
     property int selectedFrame: -1
     property int selectedColumn: -1
+    property bool selLocked: false
+    property bool selAutohold: false
+    property bool selAutofire: false
     property string lastScreenshot: ""
 
     readonly property var state: backend.state
@@ -110,6 +124,19 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 8
 
+                    Label { text: "参数" }
+                    TextField {
+                        Layout.fillWidth: true
+                        text: root.gameArgs
+                        placeholderText: "游戏命令行参数"
+                        onTextEdited: root.gameArgs = text
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
                     Label { text: "电影" }
                     TextField {
                         Layout.fillWidth: true
@@ -125,6 +152,19 @@ ApplicationWindow {
                         text: "录制"
                         checked: root.recording
                         onToggled: root.recording = checked
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label { text: "作者" }
+                    TextField {
+                        Layout.fillWidth: true
+                        text: root.author
+                        placeholderText: "电影作者"
+                        onTextEdited: root.author = text
                     }
                 }
             }
@@ -147,7 +187,21 @@ ApplicationWindow {
                         if (backend.sessionRunning)
                             backend.stopSession()
                         else
-                            backend.startSession(root.gamePath, root.moviePath, root.recording)
+                            backend.startSession({
+                                game: root.gamePath,
+                                args: root.gameArgs,
+                                movie: root.moviePath,
+                                recording: root.recording,
+                                author: root.author,
+                                debug: ["", "gdb", "lldb", "strace"][root.debugIndex],
+                                skipSettings: root.skipSettings,
+                                fpsNum: root.fpsNum,
+                                fpsDen: root.fpsDen,
+                                elapsedSec: root.elapsedSec,
+                                elapsedNsec: root.elapsedNsec,
+                                realSec: root.realSec,
+                                realNsec: root.realNsec
+                            })
                     }
                 }
 
@@ -185,8 +239,9 @@ ApplicationWindow {
                     color: Material.hintTextColor
                 }
 
-                SpinBox {
+                SquareSpinBox {
                     id: slotBox
+                    Material.roundedScale: Material.NotRounded
                     from: 1
                     to: 10
                     editable: false
@@ -212,8 +267,9 @@ ApplicationWindow {
                     spacing: 8
 
                     Label { text: "速度" }
-                    ComboBox {
+                    SquareComboBox {
                         id: speedBox
+                        Material.roundedScale: Material.NotRounded
                         model: ["100%", "50%", "25%", "12%"]
                         currentIndex: 0
                         enabled: root.connected
@@ -280,7 +336,7 @@ ApplicationWindow {
                         onToggled: backend.setAutoRestart(checked)
                     }
                     Label { text: "暂停于帧" }
-                    SpinBox {
+                    SquareSpinBox {
                         id: pauseFrameBox
                         from: 0
                         to: 9999999
@@ -294,7 +350,7 @@ ApplicationWindow {
                         onClicked: backend.setPauseAtFrame(pauseFrameBox.value)
                     }
                     Label { text: "快进模式" }
-                    ComboBox {
+                    SquareComboBox {
                         model: ["睡眠+混音", "仅睡眠", "不跳过"]
                         enabled: root.connected
                         currentIndex: root.state.fastforwardMode === 3 ? 0
@@ -302,14 +358,128 @@ ApplicationWindow {
                         onActivated: backend.setFastForwardMode([3, 1, 0][index])
                     }
                     Label { text: "渲染" }
-                    ComboBox {
+                    SquareComboBox {
                         model: ["全部", "部分", "不渲染"]
                         enabled: root.connected
                         currentIndex: root.state.fastforwardRender ?? 1
                         onActivated: backend.setFastForwardRender(index)
                     }
                 }
+
+                RowLayout {
+                    spacing: 8
+
+                    Label { text: "启动方式" }
+                    SquareComboBox {
+                        model: ["普通", "GDB", "LLDB", "strace"]
+                        enabled: !backend.sessionRunning
+                        currentIndex: root.debugIndex
+                        onActivated: root.debugIndex = index
+                    }
+                    SquareButton {
+                        text: "导出电影"
+                        enabled: root.connected
+                        onClicked: exportDialog.open()
+                    }
+                    SquareButton {
+                        text: "读分支"
+                        enabled: root.connected
+                        onClicked: backend.loadBranch(slotBox.value)
+                    }
+                    CheckBox {
+                        text: "鼠标相对模式"
+                        checked: root.state.mouseRelative === true
+                        enabled: root.connected
+                        onToggled: backend.setMouseRelative(checked)
+                    }
+                    CheckBox {
+                        text: "跳过电影设置"
+                        checked: root.skipSettings
+                        onToggled: root.skipSettings = checked
+                    }
+                }
+
+                RowLayout {
+                    spacing: 8
+
+                    Label { text: "初始帧率" }
+                    SquareSpinBox {
+                        id: fpsNumBox
+                        from: 1
+                        to: 1000000
+                        editable: true
+                        enabled: root.connected
+                        value: root.fpsNum
+                        onValueModified: root.fpsNum = value
+                    }
+                    Label { text: "/" }
+                    SquareSpinBox {
+                        id: fpsDenBox
+                        from: 1
+                        to: 1000000
+                        editable: true
+                        enabled: root.connected
+                        value: root.fpsDen
+                        onValueModified: root.fpsDen = value
+                    }
+                    Label { text: "初始时间" }
+                    SquareSpinBox {
+                        id: elapsedSecBox
+                        from: 0
+                        to: 2147483647
+                        editable: true
+                        enabled: root.connected
+                        value: root.elapsedSec
+                        onValueModified: root.elapsedSec = value
+                    }
+                    SquareSpinBox {
+                        id: elapsedNsecBox
+                        from: 0
+                        to: 999999999
+                        editable: true
+                        enabled: root.connected
+                        value: root.elapsedNsec
+                        onValueModified: root.elapsedNsec = value
+                    }
+                }
+
+                RowLayout {
+                    spacing: 8
+
+                    Label { text: "系统时间" }
+                    SquareSpinBox {
+                        id: realtimeSecBox
+                        from: 0
+                        to: 2147483647
+                        editable: true
+                        enabled: root.connected
+                        value: root.realSec
+                        onValueModified: root.realSec = value
+                    }
+                    SquareSpinBox {
+                        id: realtimeNsecBox
+                        from: 0
+                        to: 999999999
+                        editable: true
+                        enabled: root.connected
+                        value: root.realNsec
+                        onValueModified: root.realNsec = value
+                    }
+                    SquareButton {
+                        text: "设置"
+                        enabled: root.connected
+                        onClicked: backend.setRealtime(realtimeSecBox.value, realtimeNsecBox.value)
+                    }
+                }
             }
+        }
+
+        FileDialog {
+            id: exportDialog
+            title: "导出电影"
+            fileMode: FileDialog.SaveFile
+            nameFilters: ["libTAS 电影 (*.ltm)"]
+            onAccepted: backend.exportMovie(selectedFile.toString().replace(/^file:\/\//, ""))
         }
 
         Rectangle {
@@ -378,7 +548,7 @@ ApplicationWindow {
                         enabled: root.connected && root.selectedFrame >= 0
                         onClicked: backend.removeMarker(root.selectedFrame)
                     }
-                    ComboBox {
+                    SquareComboBox {
                         id: markerBox
                         Layout.preferredWidth: 260
                         model: backend.markers
@@ -460,6 +630,9 @@ ApplicationWindow {
                             onClicked: {
                                 root.selectedFrame = row
                                 root.selectedColumn = column
+                                root.selLocked = column > 0 ? backend.inputModel.columnFlag(column, "locked") : false
+                                root.selAutohold = column > 0 ? backend.inputModel.columnFlag(column, "autohold") : false
+                                root.selAutofire = column > 0 ? backend.inputModel.columnFlag(column, "autofire") : false
                                 valueField.text = column === 0 ? "" : value
                             }
                             onDoubleClicked: {
@@ -498,10 +671,45 @@ ApplicationWindow {
                         enabled: root.selectedColumn > 0
                         onClicked: root.applyValue(valueField.text)
                     }
+                    CheckBox {
+                        text: "锁定"
+                        visible: root.selectedColumn > 0
+                        checked: root.selLocked
+                        onToggled: {
+                            root.selLocked = checked
+                            backend.setInputFlag(root.selectedColumn, "locked", checked)
+                        }
+                    }
+                    CheckBox {
+                        text: "自动保持"
+                        visible: root.selectedColumn > 0
+                        checked: root.selAutohold
+                        onToggled: {
+                            root.selAutohold = checked
+                            backend.setInputFlag(root.selectedColumn, "autohold", checked)
+                            if (checked && root.selAutofire) {
+                                root.selAutofire = false
+                                backend.setInputFlag(root.selectedColumn, "autofire", false)
+                            }
+                        }
+                    }
+                    CheckBox {
+                        text: "自动连发"
+                        visible: root.selectedColumn > 0
+                        checked: root.selAutofire
+                        onToggled: {
+                            root.selAutofire = checked
+                            backend.setInputFlag(root.selectedColumn, "autofire", checked)
+                            if (checked && root.selAutohold) {
+                                root.selAutohold = false
+                                backend.setInputFlag(root.selectedColumn, "autohold", false)
+                            }
+                        }
+                    }
 
                     Item { Layout.fillWidth: true }
 
-                    SpinBox {
+                    SquareSpinBox {
                         id: countBox
                         from: 1
                         to: 999

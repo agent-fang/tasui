@@ -95,12 +95,26 @@ void Backend::setError(const QString &error)
     emit errorChanged();
 }
 
-void Backend::startSession(const QString &game, const QString &movie, bool recording)
+void Backend::startSession(const QVariantMap &options)
 {
     if (m_process.state() != QProcess::NotRunning)
         stopSession();
 
     setError({});
+
+    const QString game = options.value(QStringLiteral("game")).toString();
+    const QString args = options.value(QStringLiteral("args")).toString();
+    const QString movie = options.value(QStringLiteral("movie")).toString();
+    const bool recording = options.value(QStringLiteral("recording"), true).toBool();
+    const QString author = options.value(QStringLiteral("author")).toString();
+    const QString debug = options.value(QStringLiteral("debug")).toString();
+    const bool skipSettings = options.value(QStringLiteral("skipSettings")).toBool();
+    m_pendingFpsNum = options.value(QStringLiteral("fpsNum"), 60).toInt();
+    m_pendingFpsDen = options.value(QStringLiteral("fpsDen"), 1).toInt();
+    m_pendingElapsedSec = options.value(QStringLiteral("elapsedSec"), 0).toInt();
+    m_pendingElapsedNsec = options.value(QStringLiteral("elapsedNsec"), 0).toInt();
+    m_pendingRealSec = options.value(QStringLiteral("realSec"), 0).toInt();
+    m_pendingRealNsec = options.value(QStringLiteral("realNsec"), 0).toInt();
 
     const QFileInfo gameInfo(game);
     if (!gameInfo.exists() || !gameInfo.isFile()) {
@@ -133,6 +147,11 @@ void Backend::startSession(const QString &game, const QString &movie, bool recor
         recording ? QStringLiteral("-w") : QStringLiteral("-r"), moviePath,
         game,
     };
+    if (!args.trimmed().isEmpty())
+        arguments.append(QProcess::splitCommand(args));
+    m_pendingAuthor = author;
+    m_pendingDebug = debug;
+    m_pendingSkipSettings = skipSettings;
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
@@ -220,9 +239,19 @@ void Backend::onSocketConnected()
     /* A fresh session starts paused on frame 0; the transport controls start
      * it. Fast-forward is off so a resumed session runs at normal speed. */
     request(QStringLiteral("hello"));
+    request(QStringLiteral("movie.author"), {{QStringLiteral("value"), m_pendingAuthor}});
+    request(QStringLiteral("movie.initial"),
+            {{QStringLiteral("fpsNum"), m_pendingFpsNum},
+             {QStringLiteral("fpsDen"), m_pendingFpsDen},
+             {QStringLiteral("elapsedSec"), m_pendingElapsedSec},
+             {QStringLiteral("elapsedNsec"), m_pendingElapsedNsec},
+             {QStringLiteral("realSec"), m_pendingRealSec},
+             {QStringLiteral("realNsec"), m_pendingRealNsec}});
+    if (m_pendingSkipSettings)
+        request(QStringLiteral("movie.skipSettings"), {{QStringLiteral("on"), true}});
     request(QStringLiteral("control.fastforward"), {{QStringLiteral("on"), false}});
     request(QStringLiteral("control.pause"), {{QStringLiteral("paused"), true}});
-    request(QStringLiteral("control.start"));
+    request(QStringLiteral("control.start"), {{QStringLiteral("debug"), m_pendingDebug}});
     request(QStringLiteral("editor.setVisible"), {{QStringLiteral("visible"), true}});
     refreshInputs();
     refreshMarkers();
@@ -388,6 +417,40 @@ void Backend::setFastForwardMode(int mode)
 void Backend::setFastForwardRender(int render)
 {
     request(QStringLiteral("control.fastforwardRender"), {{QStringLiteral("render"), render}});
+}
+
+void Backend::setInputFlag(int column, const QString &flag, bool on)
+{
+    m_inputModel->setColumnFlag(column, flag, on);
+    request(QStringLiteral("inputs.flag"),
+            {{QStringLiteral("column"), column},
+             {QStringLiteral("flag"), flag},
+             {QStringLiteral("on"), on}},
+            [this](const QJsonObject &response) {
+                if (!response.value(QStringLiteral("ok")).toBool())
+                    refreshInputs();
+            });
+}
+
+void Backend::setRealtime(int sec, int nsec)
+{
+    request(QStringLiteral("control.setRealtime"),
+            {{QStringLiteral("sec"), sec}, {QStringLiteral("nsec"), nsec}});
+}
+
+void Backend::exportMovie(const QString &path)
+{
+    request(QStringLiteral("movie.export"), {{QStringLiteral("path"), path}});
+}
+
+void Backend::loadBranch(int slot)
+{
+    request(QStringLiteral("control.loadBranch"), {{QStringLiteral("slot"), slot}});
+}
+
+void Backend::setMouseRelative(bool on)
+{
+    request(QStringLiteral("input.mouseRelative"), {{QStringLiteral("on"), on}});
 }
 
 void Backend::takeScreenshot()

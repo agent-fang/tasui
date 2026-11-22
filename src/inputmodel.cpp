@@ -93,6 +93,8 @@ void InputModel::applyMeta(int frameCount, const QVariantList &columns)
         column.type = map.value("type").toInt();
         column.which = map.value("which").toInt();
         column.locked = map.value("locked").toBool();
+        column.autohold = map.value("autohold").toBool();
+        column.autofire = map.value("autofire").toBool();
         m_columns.append(column);
     }
     m_rows.resize(frameCount);
@@ -145,6 +147,37 @@ bool InputModel::columnLocked(int column) const
     if (column <= 0 || column - 1 >= m_columns.size())
         return true;
     return m_columns.at(column - 1).locked;
+}
+
+bool InputModel::columnFlag(int column, const QString &flag) const
+{
+    if (column <= 0 || column - 1 >= m_columns.size())
+        return false;
+    const Column &entry = m_columns.at(column - 1);
+    if (flag == QStringLiteral("locked"))
+        return entry.locked;
+    if (flag == QStringLiteral("autohold"))
+        return entry.autohold;
+    if (flag == QStringLiteral("autofire"))
+        return entry.autofire;
+    return false;
+}
+
+void InputModel::setColumnFlag(int column, const QString &flag, bool on)
+{
+    if (column <= 0 || column - 1 >= m_columns.size())
+        return;
+    Column &entry = m_columns[column - 1];
+    if (flag == QStringLiteral("locked"))
+        entry.locked = on;
+    else if (flag == QStringLiteral("autohold"))
+        entry.autohold = on;
+    else if (flag == QStringLiteral("autofire"))
+        entry.autofire = on;
+    else
+        return;
+    const QModelIndex idx = index(0, column);
+    emit dataChanged(idx, idx);
 }
 
 int InputModel::valueAt(int frame, int column) const

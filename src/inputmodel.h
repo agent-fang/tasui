@@ -35,6 +35,8 @@ public:
     int columnType(int column) const;
     int valueAt(int frame, int column) const;
     bool columnLocked(int column) const;
+    Q_INVOKABLE bool columnFlag(int column, const QString &flag) const;
+    Q_INVOKABLE void setColumnFlag(int column, const QString &flag, bool on);
 
 signals:
     void inputEdited(int frame, int column, int value);
@@ -45,6 +47,8 @@ private:
         int type = -1;
         int which = -1;
         bool locked = false;
+        bool autohold = false;
+        bool autofire = false;
     };
 
     QVector<Column> m_columns;

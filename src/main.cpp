@@ -1,6 +1,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QVariantMap>
 #include <QQuickWindow>
 #include <QTimer>
 
@@ -33,7 +34,10 @@ int main(int argc, char *argv[])
 
     const QString autostart = qEnvironmentVariable("TASUI_START_GAME");
     if (!autostart.isEmpty())
-        backend.startSession(autostart, qEnvironmentVariable("TASUI_START_MOVIE"), true);
+        backend.startSession(QVariantMap{
+            {QStringLiteral("game"), autostart},
+            {QStringLiteral("movie"), qEnvironmentVariable("TASUI_START_MOVIE")},
+        });
 
     const QString attach = qEnvironmentVariable("TASUI_ATTACH");
     if (!attach.isEmpty())
