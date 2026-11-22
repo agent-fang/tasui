@@ -108,163 +108,6 @@ ApplicationWindow {
         }
     }
 
-    menuBar: MenuBar {
-        background: Rectangle {
-            border.width: 0
-            color: theme.background
-        }
-        delegate: MenuBarItem {
-            id: barItem
-            implicitHeight: theme.controlHeight
-            font.pixelSize: theme.fontSizeBody
-            background: Rectangle {
-                radius: 0
-                border.width: 0
-                color: barItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
-            }
-        }
-        Menu {
-            title: "File"
-            font.pixelSize: theme.fontSizeBody
-            MenuItem { text: "Open Executable..."; onTriggered: backend.browseGame() }
-            MenuItem { text: "Open Movie..."; onTriggered: backend.browseMovie() }
-            MenuSeparator { }
-        }
-        Menu {
-            title: "Settings"
-            font.pixelSize: theme.fontSizeBody
-            MenuItem { text: "Runtime..."; onTriggered: backend.showNative("runtime") }
-            MenuItem { text: "Movie..."; onTriggered: backend.showNative("movie") }
-            MenuItem { text: "Inputs..."; onTriggered: backend.showNative("input") }
-            MenuItem { text: "Audio..."; onTriggered: backend.showNative("audio") }
-            MenuItem { text: "Video..."; onTriggered: backend.showNative("video") }
-            MenuItem { text: "Debug..."; onTriggered: backend.showNative("debug") }
-            MenuItem { text: "Game Specific..."; onTriggered: backend.showNative("game") }
-            MenuItem { text: "Paths..."; onTriggered: backend.showNative("path") }
-            MenuSeparator { }
-            MenuItem { text: "Executable Options..."; onTriggered: backend.showNative("executable") }
-        }
-        Menu {
-            title: "Movie"
-            font.pixelSize: theme.fontSizeBody
-            MenuItem { text: "Movie Settings..."; onTriggered: backend.showNative("moviesettings") }
-            MenuItem { text: "Annotations..."; onTriggered: backend.showNative("annotations") }
-            MenuItem { text: "Save Movie"; enabled: root.connected; onTriggered: backend.saveMovie() }
-            MenuItem { text: "Export Movie..."; enabled: root.connected; onTriggered: exportDialog.open() }
-            MenuItem { text: "Pause Movie at frame..."; enabled: root.connected; onTriggered: pauseMovieDialog.open() }
-            MenuItem {
-                text: "Auto-restart game"
-                checkable: true
-                checked: root.state.autoRestart === true
-                onTriggered: backend.setAutoRestart(checked)
-            }
-            MenuItem {
-                text: "Don't enforce movie settings"
-                checkable: true
-                checked: root.skipSettings
-                onTriggered: root.skipSettings = checked
-            }
-            MenuSeparator { }
-            MenuItem { text: "Input Editor..."; onTriggered: backend.showNative("inputeditor") }
-        }
-        Menu {
-            title: "Tools"
-            font.pixelSize: theme.fontSizeBody
-            MenuItem { text: "Configure encode..."; onTriggered: backend.showNative("encode") }
-            MenuItem { text: "Screenshot..."; enabled: root.connected; onTriggered: backend.takeScreenshot() }
-            Menu {
-                title: "Slow Motion"
-                font.pixelSize: theme.fontSizeBody
-                MenuItem { text: "100% (normal speed)"; onTriggered: backend.setSpeed(1) }
-                MenuItem { text: "50%"; onTriggered: backend.setSpeed(2) }
-                MenuItem { text: "25%"; onTriggered: backend.setSpeed(4) }
-                MenuItem { text: "12%"; onTriggered: backend.setSpeed(8) }
-            }
-            Menu {
-                title: "Fast-forward mode"
-                font.pixelSize: theme.fontSizeBody
-                MenuItem {
-                    text: "Skipping sleep"
-                    checkable: true
-                    checked: (root.state.fastforwardMode & 1) !== 0
-                    onTriggered: backend.setFastForwardMode(checked ? ((root.state.fastforwardMode | 1)) : (root.state.fastforwardMode & ~1))
-                }
-                MenuItem {
-                    text: "Skipping audio mixing"
-                    checkable: true
-                    checked: (root.state.fastforwardMode & 2) !== 0
-                    onTriggered: backend.setFastForwardMode(checked ? ((root.state.fastforwardMode | 2)) : (root.state.fastforwardMode & ~2))
-                }
-                MenuSeparator { }
-                MenuItem { text: "Skipping no rendering"; onTriggered: backend.setFastForwardRender(0) }
-                MenuItem { text: "Skipping most rendering"; onTriggered: backend.setFastForwardRender(1) }
-                MenuItem { text: "Skipping all rendering"; onTriggered: backend.setFastForwardRender(2) }
-            }
-            Menu {
-                title: "Save State"
-                font.pixelSize: theme.fontSizeBody
-                MenuItem { text: "Slot 1"; onTriggered: backend.saveState(1) }
-                MenuItem { text: "Slot 2"; onTriggered: backend.saveState(2) }
-                MenuItem { text: "Slot 3"; onTriggered: backend.saveState(3) }
-                MenuItem { text: "Slot 4"; onTriggered: backend.saveState(4) }
-                MenuItem { text: "Slot 5"; onTriggered: backend.saveState(5) }
-                MenuItem { text: "Slot 6"; onTriggered: backend.saveState(6) }
-                MenuItem { text: "Slot 7"; onTriggered: backend.saveState(7) }
-                MenuItem { text: "Slot 8"; onTriggered: backend.saveState(8) }
-                MenuItem { text: "Slot 9"; onTriggered: backend.saveState(9) }
-                MenuItem { text: "Slot 10"; onTriggered: backend.saveState(10) }
-            }
-            Menu {
-                title: "Load State"
-                font.pixelSize: theme.fontSizeBody
-                MenuItem { text: "Slot 1"; onTriggered: backend.loadState(1) }
-                MenuItem { text: "Slot 2"; onTriggered: backend.loadState(2) }
-                MenuItem { text: "Slot 3"; onTriggered: backend.loadState(3) }
-                MenuItem { text: "Slot 4"; onTriggered: backend.loadState(4) }
-                MenuItem { text: "Slot 5"; onTriggered: backend.loadState(5) }
-                MenuItem { text: "Slot 6"; onTriggered: backend.loadState(6) }
-                MenuItem { text: "Slot 7"; onTriggered: backend.loadState(7) }
-                MenuItem { text: "Slot 8"; onTriggered: backend.loadState(8) }
-                MenuItem { text: "Slot 9"; onTriggered: backend.loadState(9) }
-                MenuItem { text: "Slot 10"; onTriggered: backend.loadState(10) }
-            }
-            Menu {
-                title: "Load Branch"
-                font.pixelSize: theme.fontSizeBody
-                MenuItem { text: "Slot 1"; onTriggered: backend.loadBranch(1) }
-                MenuItem { text: "Slot 2"; onTriggered: backend.loadBranch(2) }
-                MenuItem { text: "Slot 3"; onTriggered: backend.loadBranch(3) }
-                MenuItem { text: "Slot 4"; onTriggered: backend.loadBranch(4) }
-                MenuItem { text: "Slot 5"; onTriggered: backend.loadBranch(5) }
-                MenuItem { text: "Slot 6"; onTriggered: backend.loadBranch(6) }
-                MenuItem { text: "Slot 7"; onTriggered: backend.loadBranch(7) }
-                MenuItem { text: "Slot 8"; onTriggered: backend.loadBranch(8) }
-                MenuItem { text: "Slot 9"; onTriggered: backend.loadBranch(9) }
-                MenuItem { text: "Slot 10"; onTriggered: backend.loadBranch(10) }
-            }
-            MenuItem { text: "Game information..."; onTriggered: backend.showNative("gameinfo") }
-            MenuItem { text: "Time Trace..."; onTriggered: backend.showNative("timetrace") }
-            MenuSeparator { }
-            MenuItem { text: "Ram Search..."; onTriggered: backend.showNative("ramsearch") }
-            MenuItem { text: "Ram Watch..."; onTriggered: backend.showNative("ramwatch") }
-            MenuItem { text: "Hex Edit..."; onTriggered: backend.showNative("hexview") }
-            MenuItem { text: "Lua Console..."; onTriggered: backend.showNative("lua") }
-        }
-        Menu {
-            title: "Input"
-            font.pixelSize: theme.fontSizeBody
-            MenuItem { text: "Configure mapping..."; onTriggered: backend.showNative("inputmapping") }
-            MenuItem {
-                text: "Mouse relative mode"
-                checkable: true
-                checked: root.state.mouseRelative === true
-                onTriggered: backend.setMouseRelative(checked)
-            }
-            MenuItem { text: "Joystick inputs..."; onTriggered: backend.showNative("controller") }
-            MenuItem { text: "Input Editor..."; onTriggered: backend.showNative("inputeditor") }
-        }
-    }
-
     footer: Rectangle {
         implicitHeight: 28
         border.width: 0
@@ -314,6 +157,164 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 0
+
+            MenuBar {
+                Layout.fillWidth: true
+                    background: Rectangle {
+                        border.width: 0
+                        color: theme.background
+                    }
+                    delegate: MenuBarItem {
+                        id: barItem
+                        implicitHeight: theme.controlHeight
+                        font.pixelSize: theme.fontSizeBody
+                        background: Rectangle {
+                            radius: 0
+                            border.width: 0
+                            color: barItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
+                        }
+                    }
+                    Menu {
+                        title: "File"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem { text: "Open Executable..."; onTriggered: backend.browseGame() }
+                        MenuItem { text: "Open Movie..."; onTriggered: backend.browseMovie() }
+                        MenuSeparator { }
+                    }
+                    Menu {
+                        title: "Settings"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem { text: "Runtime..."; onTriggered: backend.showNative("runtime") }
+                        MenuItem { text: "Movie..."; onTriggered: backend.showNative("movie") }
+                        MenuItem { text: "Inputs..."; onTriggered: backend.showNative("input") }
+                        MenuItem { text: "Audio..."; onTriggered: backend.showNative("audio") }
+                        MenuItem { text: "Video..."; onTriggered: backend.showNative("video") }
+                        MenuItem { text: "Debug..."; onTriggered: backend.showNative("debug") }
+                        MenuItem { text: "Game Specific..."; onTriggered: backend.showNative("game") }
+                        MenuItem { text: "Paths..."; onTriggered: backend.showNative("path") }
+                        MenuSeparator { }
+                        MenuItem { text: "Executable Options..."; onTriggered: backend.showNative("executable") }
+                    }
+                    Menu {
+                        title: "Movie"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem { text: "Movie Settings..."; onTriggered: backend.showNative("moviesettings") }
+                        MenuItem { text: "Annotations..."; onTriggered: backend.showNative("annotations") }
+                        MenuItem { text: "Save Movie"; enabled: root.connected; onTriggered: backend.saveMovie() }
+                        MenuItem { text: "Export Movie..."; enabled: root.connected; onTriggered: exportDialog.open() }
+                        MenuItem { text: "Pause Movie at frame..."; enabled: root.connected; onTriggered: pauseMovieDialog.open() }
+                        MenuItem {
+                            text: "Auto-restart game"
+                            checkable: true
+                            checked: root.state.autoRestart === true
+                            onTriggered: backend.setAutoRestart(checked)
+                        }
+                        MenuItem {
+                            text: "Don't enforce movie settings"
+                            checkable: true
+                            checked: root.skipSettings
+                            onTriggered: root.skipSettings = checked
+                        }
+                        MenuSeparator { }
+                        MenuItem { text: "Input Editor..."; onTriggered: backend.showNative("inputeditor") }
+                    }
+                    Menu {
+                        title: "Tools"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem { text: "Configure encode..."; onTriggered: backend.showNative("encode") }
+                        MenuItem { text: "Screenshot..."; enabled: root.connected; onTriggered: backend.takeScreenshot() }
+                        Menu {
+                            title: "Slow Motion"
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem { text: "100% (normal speed)"; onTriggered: backend.setSpeed(1) }
+                            MenuItem { text: "50%"; onTriggered: backend.setSpeed(2) }
+                            MenuItem { text: "25%"; onTriggered: backend.setSpeed(4) }
+                            MenuItem { text: "12%"; onTriggered: backend.setSpeed(8) }
+                        }
+                        Menu {
+                            title: "Fast-forward mode"
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem {
+                                text: "Skipping sleep"
+                                checkable: true
+                                checked: (root.state.fastforwardMode & 1) !== 0
+                                onTriggered: backend.setFastForwardMode(checked ? ((root.state.fastforwardMode | 1)) : (root.state.fastforwardMode & ~1))
+                            }
+                            MenuItem {
+                                text: "Skipping audio mixing"
+                                checkable: true
+                                checked: (root.state.fastforwardMode & 2) !== 0
+                                onTriggered: backend.setFastForwardMode(checked ? ((root.state.fastforwardMode | 2)) : (root.state.fastforwardMode & ~2))
+                            }
+                            MenuSeparator { }
+                            MenuItem { text: "Skipping no rendering"; onTriggered: backend.setFastForwardRender(0) }
+                            MenuItem { text: "Skipping most rendering"; onTriggered: backend.setFastForwardRender(1) }
+                            MenuItem { text: "Skipping all rendering"; onTriggered: backend.setFastForwardRender(2) }
+                        }
+                        Menu {
+                            title: "Save State"
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem { text: "Slot 1"; onTriggered: backend.saveState(1) }
+                            MenuItem { text: "Slot 2"; onTriggered: backend.saveState(2) }
+                            MenuItem { text: "Slot 3"; onTriggered: backend.saveState(3) }
+                            MenuItem { text: "Slot 4"; onTriggered: backend.saveState(4) }
+                            MenuItem { text: "Slot 5"; onTriggered: backend.saveState(5) }
+                            MenuItem { text: "Slot 6"; onTriggered: backend.saveState(6) }
+                            MenuItem { text: "Slot 7"; onTriggered: backend.saveState(7) }
+                            MenuItem { text: "Slot 8"; onTriggered: backend.saveState(8) }
+                            MenuItem { text: "Slot 9"; onTriggered: backend.saveState(9) }
+                            MenuItem { text: "Slot 10"; onTriggered: backend.saveState(10) }
+                        }
+                        Menu {
+                            title: "Load State"
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem { text: "Slot 1"; onTriggered: backend.loadState(1) }
+                            MenuItem { text: "Slot 2"; onTriggered: backend.loadState(2) }
+                            MenuItem { text: "Slot 3"; onTriggered: backend.loadState(3) }
+                            MenuItem { text: "Slot 4"; onTriggered: backend.loadState(4) }
+                            MenuItem { text: "Slot 5"; onTriggered: backend.loadState(5) }
+                            MenuItem { text: "Slot 6"; onTriggered: backend.loadState(6) }
+                            MenuItem { text: "Slot 7"; onTriggered: backend.loadState(7) }
+                            MenuItem { text: "Slot 8"; onTriggered: backend.loadState(8) }
+                            MenuItem { text: "Slot 9"; onTriggered: backend.loadState(9) }
+                            MenuItem { text: "Slot 10"; onTriggered: backend.loadState(10) }
+                        }
+                        Menu {
+                            title: "Load Branch"
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem { text: "Slot 1"; onTriggered: backend.loadBranch(1) }
+                            MenuItem { text: "Slot 2"; onTriggered: backend.loadBranch(2) }
+                            MenuItem { text: "Slot 3"; onTriggered: backend.loadBranch(3) }
+                            MenuItem { text: "Slot 4"; onTriggered: backend.loadBranch(4) }
+                            MenuItem { text: "Slot 5"; onTriggered: backend.loadBranch(5) }
+                            MenuItem { text: "Slot 6"; onTriggered: backend.loadBranch(6) }
+                            MenuItem { text: "Slot 7"; onTriggered: backend.loadBranch(7) }
+                            MenuItem { text: "Slot 8"; onTriggered: backend.loadBranch(8) }
+                            MenuItem { text: "Slot 9"; onTriggered: backend.loadBranch(9) }
+                            MenuItem { text: "Slot 10"; onTriggered: backend.loadBranch(10) }
+                        }
+                        MenuItem { text: "Game information..."; onTriggered: backend.showNative("gameinfo") }
+                        MenuItem { text: "Time Trace..."; onTriggered: backend.showNative("timetrace") }
+                        MenuSeparator { }
+                        MenuItem { text: "Ram Search..."; onTriggered: backend.showNative("ramsearch") }
+                        MenuItem { text: "Ram Watch..."; onTriggered: backend.showNative("ramwatch") }
+                        MenuItem { text: "Hex Edit..."; onTriggered: backend.showNative("hexview") }
+                        MenuItem { text: "Lua Console..."; onTriggered: backend.showNative("lua") }
+                    }
+                    Menu {
+                        title: "Input"
+                        font.pixelSize: theme.fontSizeBody
+                        MenuItem { text: "Configure mapping..."; onTriggered: backend.showNative("inputmapping") }
+                        MenuItem {
+                            text: "Mouse relative mode"
+                            checkable: true
+                            checked: root.state.mouseRelative === true
+                            onTriggered: backend.setMouseRelative(checked)
+                        }
+                        MenuItem { text: "Joystick inputs..."; onTriggered: backend.showNative("controller") }
+                        MenuItem { text: "Input Editor..."; onTriggered: backend.showNative("inputeditor") }
+                    }
+                }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -556,7 +557,8 @@ ApplicationWindow {
                     id: preview
                     width: 1280
                     height: 720
-                    anchors.centerIn: parent
+                    anchors.right: parent.right
+                    anchors.top: parent.top
                     source: backend.previewSource
                     fillMode: Image.Pad
                     asynchronous: true
