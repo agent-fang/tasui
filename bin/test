@@ -12,7 +12,7 @@ for size in 480x480 800x720 1920x1080 2560x1440; do
     height=${size#*x}
     dump="/tmp/tasui-geometry-${size}.json"
     TASUI_WIDTH="$width" TASUI_HEIGHT="$height" TASUI_GEOMETRY="$dump" \
-        QT_QPA_PLATFORM=offscreen ./build/tasui
+        QT_QPA_PLATFORMTHEME= QT_QPA_PLATFORM=offscreen ./build/tasui
     echo "== $size"
     python3 tests/geometry_check.py "$dump" || status=1
 done
