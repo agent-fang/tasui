@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+read -r -a cflags <<< "$(pkg-config --cflags hyprland)"
+read -r -a libs <<< "$(pkg-config --libs wayland-server)"
+"${CXX:-c++}" -std=c++23 -O2 -fPIC -shared -fno-gnu-unique "${cflags[@]}" \
+    hyprland/preview.cpp -o build/hyprland-preview.so "${libs[@]}"
+printf 'built: %s\n' build/hyprland-preview.so

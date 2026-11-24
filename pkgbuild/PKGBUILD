@@ -5,8 +5,8 @@ pkgdesc="Standalone control GUI and input editor for the modified libTAS"
 arch=('x86_64')
 url="https://example.invalid/tasui"
 license=('MIT' 'GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-declarative' 'libxcb' 'xcb-util-renderutil')
-makedepends=('qt6-base' 'qt6-declarative')
+depends=('qt6-base' 'qt6-declarative' 'hyprland>=0.56.2')
+makedepends=('pkgconf')
 source=()
 options=('!strip')
 
@@ -15,10 +15,12 @@ build() {
     mkdir -p build
     qmake6 tasui.pro -o build/Makefile
     make -C build -j"$(nproc)"
+    ./bin/build-hyprland-plugin
 }
 
 package() {
     install -Dm755 "$startdir/../build/tasui" "$pkgdir/usr/bin/tasui"
+    install -Dm755 "$startdir/../build/hyprland-preview.so" "$pkgdir/usr/lib/tasui/hyprland-preview.so"
     install -Dm644 "$startdir/tasui.desktop" "$pkgdir/usr/share/applications/tasui.desktop"
     install -Dm644 "$startdir/libTAS.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/libTAS.svg"
 }

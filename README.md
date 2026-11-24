@@ -1,10 +1,12 @@
 # libTAS modified
 
-`libTAS modified`（二进制 `tasui`）是 libTAS 的独立 Qt6/QML 图形界面：跟随 Omarchy 主题，作为 XWayland（X11）窗口运行，因为嵌入的游戏窗口是 X11 窗口。启动时需要能连上 `$DISPLAY` 对应的 X socket；若会话里的 socket 名为 `X0_` 而缺少 `X0`，先执行 `ln -sfn X0_ /tmp/.X11-unix/X0`。
+`libTAS modified`（二进制 `tasui`）是 libTAS 的独立 Qt6/QML 图形界面。TasUI 以原生 Wayland 窗口运行，跟随 Omarchy 主题和输出缩放。游戏使用 libTAS 的独立 XWayland 窗口。
 
-布局：左侧输入编辑器整列，菜单栏固定在左列顶部；右侧游戏画面贴住窗口右上角，下方功能区。窗口默认按屏幕可用区域的 90% 打开（最大 1600×1000、最小 480×420，可自由缩放），宽度小于 786 时上下堆叠；游戏画面按可用空间等比缩放并加黑边，点击画面把键盘焦点交给游戏，点击其他区域交回界面。输入编辑器按原生结构排布：`Inputs / Frames / Panels / Options` 菜单、网格表格、`Frame` 与末尾 `+` 表头、右侧 `Markers` 面板、底部 `No frame selected` 状态。功能区为一行操作栏（启动、暂停、快进、速度、调试启动、保存/导出/截图/编码）加三列设置（Game execution、Movie recording、General options）。两条分隔条均可拖动调整。
+窗口由 Hyprland 按当前工作区规则平铺或浮动，并响应系统窗口指令。左侧是输入编辑器，右侧是游戏画面和会话控制；窗口变窄时上下堆叠。移动窗口、拉伸或拖动分隔条时，游戏画面自动跟随并等比缩放，游戏内部渲染分辨率不变。
 
 ![tasui](docs/screenshot.png)
+
+验收条件见 [Wayland 双窗口需求](docs/wayland-window-requirements.md)。
 
 ## 界面规范
 
@@ -29,16 +31,16 @@
 bin/test
 ```
 
-应用在 `TASUI_GEOMETRY` 下导出所有可见元素的坐标、尺寸、边框与圆角，脚本在 offscreen 平台运行（无需显示器），在 480×480、800×720、1920×1080 和 2560×1440 四种窗口下验证：
+1920×1080（16:9 逻辑像素）是界面设计与验收的参考尺寸。实际窗口尺寸和位置由合成器决定。`bin/test` 通过 `TASUI_GEOMETRY` 导出可见元素的坐标、尺寸、边框与圆角，在 offscreen 平台（无需显示器）验证 480×480、800×720、1920×1080 和 2560×1440 四种布局：
 
 - 所有交互控件高度为 36 px；按钮、输入框、下拉框、数值框的填充块必须与控件矩形完全重合（上下左右误差 ≤ 0.6 px）。
 - 同一行内水平相邻、垂直重叠的控件，顶端与底端对齐（容差 0.6 px）。
 - 不存在大尺寸的边框线或圆角；只允许小于 20 px 的图标/滚动条细元素。
 - 不存在遗留的 `Frame` 容器。
-- 游戏预览随窗口缩放，完整落在主窗口内。
+- 预览锚点随布局缩放，完整落在主窗口内。独立游戏窗口的显示与输入由 Hyprland 实测覆盖。
 - 所有交互控件位于窗口边界内。
 
-当前结果：256 items、35 controls、0 failures（上述四种尺寸均通过）；geometry smoke 同时确认“开始”按钮已加载简体中文。
+当前结果：上述四种尺寸均通过（255 个可见元素、35 个交互控件，零失败），并确认“开始”按钮显示简体中文。
 
 ## 图标与归属
 
@@ -47,18 +49,22 @@ bin/test
 ## 组成
 
 - `tasui`：Qt6/QML 前端（本仓库）。
-- libTAS 后端：针对固定上游 revision 增加 `--ipc <socket>` 本地控制通道。
+- libTAS 后端：针对固定上游 revision 增加 `--ipc <socket>` 本地控制通道，报告游戏窗口的 X11 ID。
 - 两者用 Unix socket 上的逐行 JSON 通信；只有后端命令实际支持的操作会执行。
+- `tasui-preview`：Hyprland 插件，复用游戏提交的画面缓冲。游戏显示在预览区内，TasUI 的菜单和对话框叠在游戏上方。
 
 ## 构建
 
 ```sh
 bin/build              # qmake6 + make -> build/tasui
+bin/build-hyprland-plugin # 用本机 Hyprland 的头文件构建显示插件
 bin/build-libTAS "$LIBTAS_SOURCE" # 应用固定补丁并构建上游后端
 ```
 
 
 `bin/build-libTAS` 仅接受 revision `8eef3f194c6092fc4cc7f269aed9455e82fd148b`，在传入的源码树中应用 `patches/libTAS-typed-ui-ipc.patch`，再运行上游 autotools/configure/make 构建流程，不执行 install 或 AppImage。该命令会修改并构建该源码树。
+
+插件与运行中的 Hyprland 使用同一构建 ABI。升级 Hyprland 后，重新构建并载入插件。
 
 ## 安装
 
@@ -66,12 +72,20 @@ bin/build-libTAS "$LIBTAS_SOURCE" # 应用固定补丁并构建上游后端
 bin/install        # 构建 Arch 包并安装
 ```
 
-后端默认为 `/opt/libtas/usr/bin/libTAS`，可用 `TASUI_BACKEND` 覆盖。
+后端优先使用 `~/.local/share/libtas/usr/bin/libTAS`，其次使用 `/opt/libtas/usr/bin/libTAS`。可用 `TASUI_BACKEND` 指定补丁构建出的后端。
+
+在当前 Hyprland 会话载入插件，再启动游戏：
+
+```sh
+hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
+```
+
+使用源码构建时，改用 `build/hyprland-preview.so` 的绝对路径。本版 TasUI 要求 `hyprctl tasui-preview version` 返回 `2`。升级时先结束游戏会话，再卸载旧插件并载入新构建。插件缺失或版本不兼容时，TasUI 会显示提示。
 
 ## 使用
 
 1. 选择游戏可执行文件；电影留空时使用 `~/.local/share/tasui/<游戏名>.ltm`。
-2. 启动后会话停在首帧，按“开始”或 F12 继续；点击游戏画面后 F12、F1–F10 等热键才送达游戏窗口。
+2. 启动后会话停在首帧。取消“暂停”即可继续；点击游戏画面后，F12、F1–F10 等热键会送达游戏窗口。
 3. 输入编辑器在左侧整列：单击帧会 seek 回退/定位，双击切换布尔输入；底栏可写入数值、插入或删除帧，并管理标记。
 4. 功能菜单以 QML 对话框呈现。后端不再提供打开原生窗口的 `native.show` 命令；尚未连接 IPC 的 QML 控件不会执行原生操作。内存与调试工具（Game information、Ram Search/Watch、Hex Edit、Pointer Scan、Lua Console、Time Trace）已有界面，但后端尚未提供对应 IPC 命令。
 

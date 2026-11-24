@@ -1765,11 +1765,6 @@
             <translation>系统时间：</translation>
         </message>
         <message>
-            <source>The game window cannot be embedded by this Qt platform.</source>
-            <translation>当前 Qt 平台无法嵌入游戏窗口。</translation>
-        </message>
-
-        <message>
             <source>The previous search results could not be read correctly</source>
             <translation>无法正确读取上一次搜索结果</translation>
         </message>
@@ -2276,6 +2271,15 @@ By default, when enabled, the value is set to 100. If you are still having occas
         <message><source>Recent Movie Files</source><translation>最近电影文件</translation></message>
         <message><source>Starting…</source><translation>正在启动…</translation></message>
         <message><source>Connecting…</source><translation>正在连接…</translation></message>
+        <message><source>Close</source><translation>关闭</translation></message>
+        <message><source>Game preview</source><translation>游戏画面</translation></message>
+        <message><source>Checking the Hyprland preview plugin…</source><translation>正在检查 Hyprland 预览插件…</translation></message>
+        <message><source>Waiting for the game window…</source><translation>正在等待游戏窗口…</translation></message>
+        <message><source>Game preview requires a Wayland session running Hyprland.</source><translation>游戏预览需要在 Hyprland 的 Wayland 会话中使用。</translation></message>
+        <message><source>Game preview is unavailable. Load a compatible TasUI preview plugin in Hyprland, then try again.</source><translation>游戏预览不可用。请在 Hyprland 中加载兼容的 TasUI 预览插件后重试。</translation></message>
+        <message><source>Could not release the game window. Check that the TasUI preview plugin is loaded in Hyprland.</source><translation>无法解除游戏窗口的绑定。请确认 Hyprland 已加载 TasUI 预览插件。</translation></message>
+        <message><source>The game window did not become ready for preview. Stop the game and try again.</source><translation>等待游戏窗口超时。请停止游戏后重试。</translation></message>
+        <message><source>Could not place the game window: %1</source><translation>无法定位游戏窗口：%1</translation></message>
         <message><source>Could not stop the game: %1</source><translation>无法停止游戏：%1</translation></message>
         <message><source>Stop the game to edit input mappings.</source><translation>停止游戏后即可编辑输入映射。</translation></message>
 

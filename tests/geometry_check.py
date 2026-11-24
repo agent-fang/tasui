@@ -88,9 +88,9 @@ def main(path):
     window_width = data["width"]
     window_height = data["height"]
 
-    game_views = [entry for entry in items if entry["class"] == "QQuickWindowContainer"]
+    game_views = [entry for entry in items if entry.get("objectName") == "gamePreviewAnchor"]
     if len(game_views) != 1:
-        failures.append("expected one game preview container")
+        failures.append("expected one game preview anchor")
     else:
         view = game_views[0]
         if not (0 <= view["x"] and view["x"] + view["w"] <= window_width + TOLERANCE

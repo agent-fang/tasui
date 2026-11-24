@@ -32,7 +32,7 @@ public:
     void clear();
 
     int frameCount() const { return m_frameCount; }
-    int columnType(int column) const;
+    Q_INVOKABLE int columnType(int column) const;
     int valueAt(int frame, int column) const;
     bool columnLocked(int column) const;
     Q_INVOKABLE int plusColumn() const { return m_columns.size() + 2; }

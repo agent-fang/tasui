@@ -1,15 +1,30 @@
-diff --git i/src/program/IpcServer.cpp w/src/program/IpcServer.cpp
-index 716b10b..28a1a3b 100644
---- i/src/program/IpcServer.cpp
-+++ w/src/program/IpcServer.cpp
-@@ -22,0 +23 @@
+diff --git a/src/program/IpcServer.cpp b/src/program/IpcServer.cpp
+--- a/src/program/IpcServer.cpp
++++ b/src/program/IpcServer.cpp
+@@ -20,10 +20,12 @@
+ #include "IpcServer.h"
+ 
+ #include "Context.h"
 +#include "../shared/SharedConfig.h"
-@@ -26,0 +27 @@
+ #include "KeyMapping.h"
+ #include "GameLoop.h"
++#include "ui/WindowManager.h"
+ #include "ui/MainWindow.h"
 +#include "ui/ControllerTabWindow.h"
-@@ -53,0 +55,2 @@
+-#include "ui/WindowManager.h"
+ 
+ #include <QtWidgets/QLineEdit>
+ #include "movie/MovieFile.h"
+@@ -51,10 +53,20 @@
+ #include <algorithm>
+ #include <cstdint>
+ #include <set>
 +#include <utility>
 +#include <vector>
-@@ -59,0 +62,8 @@
+ #include <cstring>
+ #include <stdexcept>
+ 
+ namespace {
 +constexpr LogCategoryFlag loggingCategoryFlags[] = {
 +    LCF_DUMP, LCF_CHECKPOINT, LCF_EVENTS, LCF_FILEIO, LCF_HACKS, LCF_HOOK,
 +    LCF_JOYSTICK, LCF_KEYBOARD, LCF_LOCALE, LCF_MOUSE, LCF_OGL, LCF_RANDOM,
@@ -18,7 +33,13 @@ index 716b10b..28a1a3b 100644
 +    LCF_WAIT, LCF_WINDOW, LCF_WINE
 +};
 +
-@@ -323 +327,20 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
+ 
+ qint64 intValue(const QJsonObject &object, const char *key, qint64 fallback)
+ {
+@@ -320,7 +332,26 @@
+         result["on"] = on;
+     }
+     else if (cmd == "movie.author") {
 -        mainWindow->authorField->setText(request.value("value").toString());
 +        MovieFile &movie = mainWindow->gameLoop->movie;
 +        if (!movie.header)
@@ -40,7 +61,15 @@ index 716b10b..28a1a3b 100644
 +        const int ret = movie.saveMovie();
 +        if (ret < 0)
 +            throw std::runtime_error(MovieFile::errorString(ret));
-@@ -338,0 +370,441 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
+     }
+     else if (cmd == "movie.skipSettings") {
+         const bool on = request.value("on").toBool();
+@@ -335,6 +366,448 @@
+         const int ret = mainWindow->gameLoop->movie.saveMovie(path.toStdString());
+         if (ret < 0)
+             throw std::runtime_error(MovieFile::errorString(ret));
++    }
++    else if (cmd == "movie.settings.get") {
 +        MovieFile &movie = mainWindow->gameLoop->movie;
 +        if (!movie.header)
 +            throw std::runtime_error("no movie loaded");
@@ -481,11 +510,24 @@ index 716b10b..28a1a3b 100644
 +        context->config.env_overrides = std::move(overrides);
 +        context->config.save(context->gamepath);
 +        result["saved"] = true;
-+    }
-@@ -355,2 +820,0 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
--        mainWindow->windowManager->showNativeWindow(request.value("window").toString().toStdString());
+     }
+     else if (cmd == "control.start") {
+         if (context->status != Context::INACTIVE)
+@@ -351,9 +824,6 @@
+     }
+     else if (cmd == "control.stop") {
+         mainWindow->slotStop();
 -    }
-@@ -442,0 +906,87 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
+-    else if (cmd == "native.show") {
+-        mainWindow->windowManager->showNativeWindow(request.value("window").toString().toStdString());
+     }
+     else if (cmd == "control.speed") {
+         const int divisor = request.value("divisor").toInt(1);
+@@ -440,6 +910,94 @@
+         context->config.sc.initial_time_nsec = intValue(request, "realNsec", 0);
+         context->config.sc_modified = true;
+     }
++    else if (cmd == "encode.config.get") {
 +        const SharedConfig &config = context->config.sc;
 +        const bool customFramerate = config.video_framerate_num > 0;
 +        const bool customResolution = config.video_width > 0;
@@ -573,7 +615,13 @@ index 716b10b..28a1a3b 100644
 +        context->config.saveDefaultFfmpeg(context->gamepath);
 +        result["saved"] = true;
 +    }
-@@ -487,0 +1039,110 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
+     else if (cmd == "control.encode") {
+         context->hotkey_pressed_queue.push(HOTKEY_TOGGLE_ENCODE);
+     }
+@@ -486,6 +1044,192 @@
+     else if (cmd == "inputs.remove") {
+         result = handleInputRemove(request);
+     }
 +    else if (cmd == "inputs.mapping.get" || cmd == "inputs.mapping.set") {
 +        KeyMapping &mapping = *context->config.km;
 +        if (cmd == "inputs.mapping.set") {
@@ -684,7 +732,7 @@ index 716b10b..28a1a3b 100644
 +            inputs, static_cast<int>(controller));
 +        result["updated"] = true;
 +    }
-@@ -488,0 +1149,75 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
++    else if (cmd == "editor.changeLog.get") {
 +        MovieFileChangeLog *changeLog = mainWindow->gameLoop->movie.changelog;
 +        if (!changeLog)
 +            throw std::runtime_error("no change log");
@@ -760,51 +808,97 @@ index 716b10b..28a1a3b 100644
 +        movie.inputs->setInputs(inputs, static_cast<uint64_t>(frame));
 +        result["eventCount"] = static_cast<int>(inputs.events.size());
 +    }
-@@ -517,0 +1254,5 @@ QJsonObject IpcServer::handleState()
+     else if (cmd == "markers.list") {
+         result = handleMarkerList();
+     }
+@@ -515,6 +1259,12 @@
+ 
+     QJsonObject state;
+     state["status"] = static_cast<int>(context->status);
++    state["movieLoaded"] = movie.header != nullptr;
 +    state["stopAction"] = context->status == Context::QUITTING ? "kill" : "stop";
 +    state["encodeRunning"] = context->config.sc.av_dumping;
 +    state["forceSoftwareRendering"] = context->config.sc.opengl_soft;
 +    state["muteAudio"] = context->config.sc.audio_mute;
 +    state["gameWindowId"] = static_cast<int>(context->game_window);
-diff --git i/src/program/ui/WindowManager.h w/src/program/ui/WindowManager.h
-index 1f15f3d..9ad7c21 100644
---- i/src/program/ui/WindowManager.h
-+++ w/src/program/ui/WindowManager.h
-@@ -44,0 +45 @@
+     state["frame"] = static_cast<double>(context->framecount);
+     state["paused"] = !context->config.sc.running;
+     state["fastforward"] = context->config.sc.fastforward;
+diff --git a/src/program/ui/WindowManager.h b/src/program/ui/WindowManager.h
+--- a/src/program/ui/WindowManager.h
++++ b/src/program/ui/WindowManager.h
+@@ -42,6 +42,7 @@
+ class HexViewWindow;
+ 
+ class WindowManager {
 +    friend class IpcServer;
-diff --git i/src/program/ui/ControllerTabWindow.h w/src/program/ui/ControllerTabWindow.h
-index b93d785..c11a7f1 100644
---- i/src/program/ui/ControllerTabWindow.h
-+++ w/src/program/ui/ControllerTabWindow.h
-@@ -27,0 +28 @@
+ public:
+     WindowManager(MainWindow *owner, Context *context, GameLoop *gameLoop);
+ 
+diff --git a/src/program/ui/ControllerTabWindow.h b/src/program/ui/ControllerTabWindow.h
+--- a/src/program/ui/ControllerTabWindow.h
++++ b/src/program/ui/ControllerTabWindow.h
+@@ -25,6 +25,7 @@
+ #include <QtWidgets/QDialog>
+ #include <QtWidgets/QCheckBox>
+ #include <QtWidgets/QSpinBox>
 +#include <QtCore/QMutex>
-@@ -51,0 +52,2 @@
+ #include <QtWidgets/QSlider>
+ 
+ /* Forward declaration */
+@@ -48,8 +49,14 @@
+ public slots:
+     void slotButtonToggle(int id, int button, bool pressed);
+     void slotSetInputs(ControllerInputs &ci, int controller_id);
 +    void setInputsFromIpc(const ControllerInputs &inputs, int controller_id);
 +    ControllerInputs inputsForIpc(int controller_id);
-@@ -53,0 +56,4 @@
+     void slotGetInputs(const ControllerInputs &ci, int controller_id);
+ 
 +private:
 +    QMutex m_ipcInputsMutex;
 +    std::array<ControllerInputs, AllInputs::MAXJOYS> m_ipcInputs;
 +    std::array<bool, AllInputs::MAXJOYS> m_ipcInputsSet{};
-diff --git i/src/program/ui/ControllerTabWindow.cpp w/src/program/ui/ControllerTabWindow.cpp
-index 5fc9f43..6b211a3 100644
---- i/src/program/ui/ControllerTabWindow.cpp
-+++ w/src/program/ui/ControllerTabWindow.cpp
-@@ -35,0 +36 @@
+ };
+ 
+ #endif
+diff --git a/src/program/ui/ControllerTabWindow.cpp b/src/program/ui/ControllerTabWindow.cpp
+--- a/src/program/ui/ControllerTabWindow.cpp
++++ b/src/program/ui/ControllerTabWindow.cpp
+@@ -33,10 +33,13 @@
+ #include <QtWidgets/QGridLayout>
+ #include <QtWidgets/QLabel>
+ #include <QtWidgets/QTabWidget>
 +#include <QtCore/QMutexLocker>
-@@ -39,0 +41,2 @@
+ 
+ ControllerTabWindow::ControllerTabWindow(Context* c, QWidget *parent) : QDialog(parent), context(c)
+ {
+     setWindowTitle("Controller inputs");
 +    for (ControllerInputs &inputs : m_ipcInputs)
 +        inputs.clear();
-@@ -107,2 +110,6 @@ void ControllerTabWindow::slotSetInputs(ControllerInputs &ci, int j)
+ 
+     /* Create each controller widget */
+     QTabWidget *tabWidget = new QTabWidget;
+@@ -106,10 +109,12 @@
+ 
+ void ControllerTabWindow::slotSetInputs(ControllerInputs &ci, int j)
+ {
+-    /* Don't set inputs from the controller input window if the window is hidden */
 -    if (!isVisible())
 -        return;
+-
 +    if (!isVisible()) {
 +        QMutexLocker lock(&m_ipcInputsMutex);
 +        if (m_ipcInputsSet[j])
 +            ci = m_ipcInputs[j];
 +        return;
 +    }
-@@ -139,0 +145,26 @@
+     /* Set controller axes */
+     ci.axes[SingleInput::AXIS_LEFTX] = controllers[j]->axis_left->x_axis;
+     ci.axes[SingleInput::AXIS_LEFTY] = controllers[j]->axis_left->y_axis;
+@@ -137,6 +142,33 @@
+     ci.buttons |= (controllers[j]->button_dpad_left->isChecked() << SingleInput::BUTTON_DPAD_LEFT);
+     ci.buttons |= (controllers[j]->button_dpad_right->isChecked() << SingleInput::BUTTON_DPAD_RIGHT);
+ }
 +void ControllerTabWindow::setInputsFromIpc(const ControllerInputs &inputs, int controller_id)
 +{
 +    {
@@ -831,10 +925,14 @@ index 5fc9f43..6b211a3 100644
 +    inputs.clear();
 +    return inputs;
 +}
++
+ 
+ void ControllerTabWindow::slotGetInputs(const ControllerInputs &ci, int j)
+ {
 diff --git a/src/program/Config.cpp b/src/program/Config.cpp
 --- a/src/program/Config.cpp
 +++ b/src/program/Config.cpp
-@@ -197,6 +197,16 @@ void Config::save(const std::filesystem::path& gamepath) {
+@@ -197,6 +197,16 @@
          settings.setValue("keysym", hmap.first);
          settings.setValue("hotkey", QVariant::fromValue(hmap.second));
      }
@@ -865,7 +963,8 @@ diff --git a/src/program/Config.cpp b/src/program/Config.cpp
 diff --git a/src/program/ui/MainWindow.cpp b/src/program/ui/MainWindow.cpp
 --- a/src/program/ui/MainWindow.cpp
 +++ b/src/program/ui/MainWindow.cpp
-@@ -1291,6 +1291,10 @@
+@@ -1285,6 +1285,10 @@
+ 
  void MainWindow::applyLaunchTimeSettings()
  {
 +    /* The IPC client supplies launch settings directly to the movie and config. */
@@ -875,69 +974,13 @@ diff --git a/src/program/ui/MainWindow.cpp b/src/program/ui/MainWindow.cpp
      gameLoop->movie.header->authors = authorField->text().toStdString();
  
      context->config.sc.initial_framerate_num = fpsNumField->value();
-     context->config.sc.initial_framerate_den = fpsDenField->value();
-diff --git a/src/program/KeyMappingXcb.h b/src/program/KeyMappingXcb.h
---- a/src/program/KeyMappingXcb.h
-+++ b/src/program/KeyMappingXcb.h
-@@ -73,0 +74 @@
-+        xcb_atom_t previewRectAtom = XCB_ATOM_NONE;
-diff --git a/src/program/KeyMappingXcb.cpp b/src/program/KeyMappingXcb.cpp
---- a/src/program/KeyMappingXcb.cpp
-+++ b/src/program/KeyMappingXcb.cpp
-@@ -37,0 +38,6 @@
-+    constexpr char name[] = "_TASUI_PREVIEW_RECT";
-+    const auto atomCookie = xcb_intern_atom(conn, false, sizeof(name) - 1, name);
-+    if (auto *atom = xcb_intern_atom_reply(conn, atomCookie, nullptr)) {
-+        previewRectAtom = atom->atom;
-+        free(atom);
-+    }
-@@ -287,0 +294 @@
-+    xcb_get_property_cookie_t preview_cookie{};
-@@ -290,0 +298,2 @@
-+        if (previewRectAtom)
-+            preview_cookie = xcb_get_property(conn, false, window, previewRectAtom, XCB_ATOM_INTEGER, 0, 6);
-@@ -408 +417,27 @@
--        if (sc.mouse_mode_relative) {
-+        int32_t rect[6]{};
-+        if (previewRectAtom) {
-+            auto *preview = xcb_get_property_reply(conn, preview_cookie, nullptr);
-+            if (preview && preview->format == 32 && xcb_get_property_value_length(preview) == sizeof(rect))
-+                std::memcpy(rect, xcb_get_property_value(preview), sizeof(rect));
-+            free(preview);
-+        }
+@@ -1301,6 +1305,9 @@
+ 
+ bool MainWindow::confirmDownloadsAllowed()
+ {
++    if (context->ipc_mode && context->config.allow_downloads == -1)
++        context->config.allow_downloads = 0;
 +
-+        bool captureMouseButtons = true;
-+        if (rect[0] >= -65535 && rect[0] <= 65535 && rect[1] >= -65535 && rect[1] <= 65535
-+            && rect[2] > 0 && rect[2] <= 65535 && rect[3] > 0 && rect[3] <= 65535
-+            && rect[4] > 0 && rect[4] <= 65535 && rect[5] > 0 && rect[5] <= 65535) {
-+            const int x = pointer_reply->win_x - rect[0];
-+            const int y = pointer_reply->win_y - rect[1];
-+            captureMouseButtons = x >= 0 && x < rect[2] && y >= 0 && y < rect[3];
-+            const int centerX = sc.mouse_mode_relative ? rect[2] / 2 : 0;
-+            const int centerY = sc.mouse_mode_relative ? rect[3] / 2 : 0;
-+            ai.pointer->x = static_cast<int64_t>(x - centerX) * rect[4] / rect[2];
-+            ai.pointer->y = static_cast<int64_t>(y - centerY) * rect[5] / rect[3];
-+            if (sc.mouse_mode_relative) {
-+                xcb_discard_reply(conn, geometry_cookie.sequence);
-+                if (mouse_warp)
-+                    xcb_warp_pointer(conn, XCB_NONE, window, 0, 0, 0, 0,
-+                                     rect[0] + centerX, rect[1] + centerY);
-+            }
-+        }
-+        else if (sc.mouse_mode_relative) {
-@@ -431,9 +466,10 @@
--        if (pointer_reply->mask & XCB_BUTTON_MASK_1)
-+        uint16_t buttons = captureMouseButtons ? pointer_reply->mask : 0;
-+        if (buttons & XCB_BUTTON_MASK_1)
-             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B1);
--        if (pointer_reply->mask & XCB_BUTTON_MASK_2)
-+        if (buttons & XCB_BUTTON_MASK_2)
-             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B2);
--        if (pointer_reply->mask & XCB_BUTTON_MASK_3)
-+        if (buttons & XCB_BUTTON_MASK_3)
-             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B3);
--        if (pointer_reply->mask & XCB_BUTTON_MASK_4)
-+        if (buttons & XCB_BUTTON_MASK_4)
-             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B4);
--        if (pointer_reply->mask & XCB_BUTTON_MASK_5)
-+        if (buttons & XCB_BUTTON_MASK_5)
+     if (context->config.allow_downloads != -1) {
+         return true;
+     }

@@ -1,11 +1,11 @@
 #include "backend.h"
 
-#include "gamepreview.h"
 #include "inputmodel.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeyEvent>
@@ -15,7 +15,6 @@
 #include <QStandardPaths>
 #include <QSettings>
 #include <QTimer>
-#include <QWindow>
 
 #include <algorithm>
 
@@ -28,11 +27,24 @@ QString prependPath(const QString &value, const QString &entry)
     return entry + QLatin1Char(':') + value;
 }
 
+QString hyprlandSocketPath()
+{
+    if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())
+        || !QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+        return {};
+    }
+    const QString signature = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (signature.isEmpty() || runtime.isEmpty())
+        return {};
+    return runtime + QStringLiteral("/hypr/") + signature + QStringLiteral("/.socket.sock");
+}
 } // namespace
 
 Backend::Backend(QObject *parent)
     : QObject(parent)
     , m_inputModel(new InputModel(this))
+    , m_preview(hyprlandSocketPath())
     , m_pollTimer(new QTimer(this))
     , m_connectTimer(new QTimer(this))
 {
@@ -46,7 +58,7 @@ Backend::Backend(QObject *parent)
     m_pollTimer->setInterval(100);
     connect(m_pollTimer, &QTimer::timeout, this, &Backend::pollState);
     connect(m_inputModel, &InputModel::inputEdited, this, &Backend::setInput);
-
+    connect(&m_preview, &HyprPreview::changed, this, &Backend::previewChanged);
 
     m_connectTimer->setInterval(200);
     connect(m_connectTimer, &QTimer::timeout, this, [this] {
@@ -54,14 +66,15 @@ Backend::Backend(QObject *parent)
             m_connectTimer->stop();
             return;
         }
-        if (m_process.state() == QProcess::NotRunning) {
+        if (!m_attached && m_process.state() == QProcess::NotRunning) {
             m_connectTimer->stop();
             setError(QStringLiteral("libTAS backend exited before the control socket connected"));
             return;
         }
         if (++m_connectAttempts > 50) {
             m_connectTimer->stop();
-            setError(QStringLiteral("libTAS backend did not expose its control socket"));
+            setError(m_attached ? QStringLiteral("could not attach to the libTAS control socket")
+                                : QStringLiteral("libTAS backend did not expose its control socket"));
             return;
         }
         m_socket->abort();
@@ -69,7 +82,7 @@ Backend::Backend(QObject *parent)
     });
 
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        updateGameWindow(0);
+        m_preview.setWindowId(0);
         m_pollTimer->stop();
         m_connectTimer->stop();
         m_state.clear();
@@ -124,8 +137,6 @@ bool Backend::connected() const
 Backend::~Backend()
 {
     stopSession();
-    delete m_gameWindow;
-    m_gameWindow = nullptr;
 }
 
 QString Backend::socketPath() const
@@ -141,10 +152,35 @@ void Backend::setError(const QString &error)
 
 void Backend::startSession(const QVariantMap &options)
 {
-    if (m_process.state() != QProcess::NotRunning)
-        stopSession();
+    if (m_sessionStarting)
+        return;
 
     setError({});
+    const QString game = options.value(QStringLiteral("game")).toString();
+    const QFileInfo gameInfo(game);
+    if (!gameInfo.isFile()) {
+        setError(QStringLiteral("game executable not found: %1").arg(game));
+        return;
+    }
+    if (options.value(QStringLiteral("configureOnly")).toBool()) {
+        launchSession(options);
+        return;
+    }
+
+    m_sessionStarting = true;
+    emit sessionStartingChanged();
+    m_preview.checkAvailable([this, options](bool available) {
+        m_sessionStarting = false;
+        if (available)
+            launchSession(options);
+        emit sessionStartingChanged();
+    });
+}
+
+void Backend::launchSession(const QVariantMap &options)
+{
+    if (m_process.state() != QProcess::NotRunning || m_attached)
+        stopSession();
 
     const QString game = options.value(QStringLiteral("game")).toString();
     const QString args = options.value(QStringLiteral("args")).toString();
@@ -160,11 +196,6 @@ void Backend::startSession(const QVariantMap &options)
     m_pendingRealSec = options.value(QStringLiteral("realSec"), 0).toInt();
     m_pendingRealNsec = options.value(QStringLiteral("realNsec"), 0).toInt();
 
-    const QFileInfo gameInfo(game);
-    if (!gameInfo.exists() || !gameInfo.isFile()) {
-        setError(QStringLiteral("game executable not found: %1").arg(game));
-        return;
-    }
     rememberPath(QStringLiteral("game"), game);
 
     m_configureOnly = options.value(QStringLiteral("configureOnly")).toBool();
@@ -205,6 +236,10 @@ void Backend::startSession(const QVariantMap &options)
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
     env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("x11"));
+    if (!m_configureOnly)
+        env.insert(QStringLiteral("TASUI_HOST_PID"), QString::number(QCoreApplication::applicationPid()));
+    else
+        env.remove(QStringLiteral("TASUI_HOST_PID"));
     const QString backendDir = QFileInfo(program).absolutePath();
     const QString soPath = backendDir + QStringLiteral("/libtas.so");
     if (QFileInfo::exists(soPath))
@@ -235,8 +270,8 @@ void Backend::startSession(const QVariantMap &options)
     ensureSocket();
     m_connectAttempts = 0;
     m_socket->abort();
-    m_socket->connectToServer(m_socketPath);
     m_connectTimer->start();
+    m_socket->connectToServer(m_socketPath);
 }
 
 void Backend::ensureSocket()
@@ -254,13 +289,21 @@ void Backend::ensureSocket()
         }
     });
     connect(m_socket, &QLocalSocket::disconnected, this, [this] {
-        updateGameWindow(0);
+        m_preview.setWindowId(0);
+        m_pollTimer->stop();
+        m_pending.clear();
         cancelInputMappingCapture();
         if (!m_inputMappings.isEmpty()) {
             m_inputMappings.clear();
             emit inputMappingsChanged();
         }
         emit connectedChanged();
+        if (m_attached) {
+            m_state.clear();
+            m_lastFrameCount = -1;
+            emit stateChanged();
+            emit sessionRunningChanged();
+        }
         if (m_process.state() != QProcess::NotRunning)
             setError(QStringLiteral("control socket disconnected"));
     });
@@ -277,11 +320,14 @@ void Backend::ensureSocket()
 
 void Backend::attachToBackend(const QString &path)
 {
+    stopSession();
+    m_attached = true;
+    m_configureOnly = false;
     m_socketPath = path;
     ensureSocket();
-    m_socket->abort();
-    m_socket->connectToServer(path);
+    m_connectAttempts = 0;
     m_connectTimer->start();
+    m_socket->connectToServer(path);
 }
 
 void Backend::onSocketConnected()
@@ -290,6 +336,13 @@ void Backend::onSocketConnected()
     m_connectAttempts = 0;
     setError({});
     emit connectedChanged();
+    if (m_attached) {
+        emit sessionRunningChanged();
+        pollState();
+        refreshMarkers();
+        m_pollTimer->start();
+        return;
+    }
     if (m_configureOnly) {
         pollState();
         m_pollTimer->start();
@@ -334,6 +387,12 @@ void Backend::stopGame()
 
 void Backend::stopSession()
 {
+    if (m_sessionStarting) {
+        m_preview.cancelCheck();
+        m_sessionStarting = false;
+        emit sessionStartingChanged();
+    }
+    m_preview.setWindowId(0);
     m_pollTimer->stop();
     m_connectTimer->stop();
 
@@ -351,8 +410,11 @@ void Backend::stopSession()
     if (m_socket)
         m_socket->abort();
 
-    if (!m_socketPath.isEmpty())
+    if (!m_attached && !m_socketPath.isEmpty())
         QFile::remove(m_socketPath);
+    m_attached = false;
+    m_socketPath.clear();
+    m_pending.clear();
 }
 
 void Backend::request(const QString &command, const QJsonObject &args, Callback callback)
@@ -423,24 +485,10 @@ void Backend::setState(const QJsonObject &state)
     const int frames = state.value(QStringLiteral("movieFrames")).toInt(-1);
     if (frames != m_lastFrameCount)
         refreshInputs();
-    updateGameWindow(static_cast<quint32>(
-        state.value(QStringLiteral("gameWindowId")).toDouble()));
-}
-
-void Backend::updateGameWindow(quint32 windowId)
-{
-    if (windowId == m_gameWindowId)
-        return;
-
-    QWindow *oldWindow = m_gameWindow;
-    m_gameWindowId = windowId;
-    m_gameWindow = windowId ? createGamePreview(windowId) : nullptr;
-    emit gameWindowChanged();
-    if (oldWindow)
-        oldWindow->deleteLater();
-    if (windowId && !m_gameWindow)
-        setError(QCoreApplication::translate(
-            "tasui", "The game window cannot be embedded by this Qt platform."));
+    const bool gameActive = !m_configureOnly && state.value(QStringLiteral("status")).toInt() > 0;
+    m_preview.setWindowId(gameActive
+        ? static_cast<quint32>(state.value(QStringLiteral("gameWindowId")).toInteger())
+        : 0);
 }
 
 void Backend::refreshMarkers()

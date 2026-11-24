@@ -2,3 +2,5 @@ build/
 pkgbuild/pkg/
 pkgbuild/src/
 pkgbuild/*.pkg.tar.zst
+pkgbuild/tasui-*-build.log
+pkgbuild/tasui-*-package.log

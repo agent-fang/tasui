@@ -19,7 +19,7 @@ ApplicationWindow {
     minimumHeight: minimumWindowHeight
     readonly property bool stackedPanes: width < 786
     title: qsTr("libTAS modified")
-    color: Material.background
+    color: backend.previewPaired ? "transparent" : Material.background
     font.pixelSize: theme.fontSizeBody
 
     Material.theme: Material.Dark
@@ -269,16 +269,18 @@ ApplicationWindow {
             implicitWidth: 6
             implicitHeight: 6
             border.width: 0
-            color: hover.hovered ? theme.accent : "transparent"
+            color: hover.hovered ? theme.accent : (backend.previewPaired ? theme.background : "transparent")
             HoverHandler { id: hover }
         }
 
         /* 输入区：整列 */
-        Item {
-            SplitView.preferredWidth: Math.min(startupWidth * 0.34, 634)
-            SplitView.minimumWidth: root.stackedPanes ? 0 : 300
-            SplitView.preferredHeight: root.height * 0.30
-            SplitView.minimumHeight: 110
+        Rectangle {
+            SplitView.preferredWidth: Math.max(460, Math.min(root.width * 0.34, 640))
+            SplitView.minimumWidth: root.stackedPanes ? 0 : Math.min(460, root.width * 0.42)
+            SplitView.preferredHeight: root.height * 0.34
+            SplitView.minimumHeight: 140
+            color: theme.background
+            border.width: 0
 
             ColumnLayout {
                 anchors.fill: parent
@@ -754,10 +756,13 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
 
                     columnWidthProvider: function(column) {
-                        if (column === 0) return 20
-                        if (column === 1) return 80
-                        if (column === backend.inputModel.plusColumn()) return 20
-                        return 150
+                        if (column === 0) return 24
+                        if (column === 1) return 56
+                        if (column === backend.inputModel.plusColumn()) return 24
+                        const type = backend.inputModel.columnType(column)
+                        const isBoolean = type === 0 || type === 5 || type === 10
+                            || type === 15 || type === 17 || type === 19 || type === 21
+                        return isBoolean ? 46 : 64
                     }
                     rowHeightProvider: function(row) {
                         return 26
@@ -995,37 +1000,80 @@ ApplicationWindow {
         SplitView {
             orientation: Qt.Vertical
             SplitView.fillWidth: true
-            SplitView.minimumWidth: root.stackedPanes ? 0 : 480
+            SplitView.minimumWidth: root.stackedPanes ? 0 : Math.min(480, root.width * 0.57)
             SplitView.fillHeight: true
             handle: Rectangle {
                 implicitHeight: 6
                 border.width: 0
-                color: hover2.hovered ? theme.accent : "transparent"
+                color: hover2.hovered ? theme.accent : (backend.previewPaired ? theme.background : "transparent")
                 HoverHandler { id: hover2 }
             }
 
             Rectangle {
-                SplitView.preferredHeight: parent.height * (root.stackedPanes ? 0.55 : 0.68)
-                SplitView.minimumHeight: Math.min(180, parent.height * 0.40)
-                color: "#000000"
+                id: gamePreviewAnchor
+                objectName: "gamePreviewAnchor"
+                SplitView.preferredHeight: parent.height * (root.stackedPanes ? 0.55 : 0.62)
+                SplitView.minimumHeight: Math.min(220, parent.height * 0.40)
+                color: backend.previewPaired ? "transparent" : "#000000"
                 border.width: 0
                 clip: true
 
-                WindowContainer {
-                    anchors.fill: parent
-                    visible: !Overlay.overlay.visible
-                    window: backend.gameWindow
+                // SplitView can move the anchor's ancestors without changing its local position.
+                readonly property rect windowRect: {
+                    if (!visible || !root.visible)
+                        return Qt.rect(0, 0, 0, 0)
+
+                    let x = 0
+                    let y = 0
+                    for (let item = gamePreviewAnchor; item; item = item.parent) {
+                        x += item.x
+                        y += item.y
+                    }
+                    const left = Math.round(x)
+                    const top = Math.round(y)
+                    return Qt.rect(left, top, Math.round(x + width) - left, Math.round(y + height) - top)
                 }
-                Label {
+                readonly property bool controlsActive: Overlay.overlay?.visible ?? false
+                function updatePlacement() {
+                    backend.setPreviewRect(windowRect, controlsActive)
+                }
+                onWindowRectChanged: updatePlacement()
+                onControlsActiveChanged: updatePlacement()
+                Component.onCompleted: updatePlacement()
+
+                Column {
                     anchors.centerIn: parent
-                    visible: !backend.gameWindow
-                    text: qsTr("Start a game to display its window here.")
-                    color: theme.foreground
+                    spacing: 6
+                    width: Math.max(0, parent.width - 24)
+                    visible: !backend.previewPaired
+                    Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("Game preview")
+                        font.pixelSize: theme.fontSizeTitle
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+                    Label {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        color: backend.previewError.length > 0 ? "#f7768e" : theme.muted
+                        text: backend.previewError.length > 0
+                              ? backend.previewError
+                              : (backend.sessionStarting
+                                 ? qsTr("Checking the Hyprland preview plugin…")
+                                 : (root.state.status > 0
+                                    ? qsTr("Waiting for the game window…")
+                                    : qsTr("Start a game to display its window here.")))
+                    }
                 }
             }
 
-            Item {
-                SplitView.minimumHeight: Math.min(240, parent.height * 0.48)
+            Rectangle {
+                SplitView.minimumHeight: Math.min(320, parent.height * 0.45)
+                color: theme.background
+                border.width: 0
 
                 ScrollView {
                     id: sessionControls
@@ -1045,18 +1093,18 @@ ApplicationWindow {
                             Layout.rightMargin: 8
                             spacing: 8
                             SquareButton {
-                                text: !backend.sessionRunning
-                                      ? qsTr("Start")
-                                      : (!backend.connected
-                                         ? qsTr("Connecting…")
-                                         : (root.state.status === 0
-                                            ? qsTr("Start")
-                                            : (root.state.status === 1
-                                               ? qsTr("Starting…")
-                                               : (root.state.stopAction === "kill"
-                                                  ? qsTr("Kill") : qsTr("Stop")))))
-                                enabled: !backend.sessionRunning
-                                         || (backend.connected && root.state.status !== 1)
+                                text: {
+                                    if (backend.sessionStarting || (backend.sessionRunning && !backend.connected))
+                                        return qsTr("Connecting…")
+                                    if (!backend.sessionRunning || root.state.status === 0)
+                                        return qsTr("Start")
+                                    if (root.state.status === 1)
+                                        return qsTr("Starting…")
+                                    return root.state.stopAction === "kill" ? qsTr("Kill") : qsTr("Stop")
+                                }
+                                enabled: !backend.sessionStarting
+                                         && (!backend.sessionRunning
+                                             || (backend.connected && root.state.status !== 1))
                                 highlighted: !backend.sessionRunning || root.state.status === 0
                                 onClicked: {
                                     if (!backend.sessionRunning || root.state.status === 0)
@@ -1089,7 +1137,7 @@ ApplicationWindow {
                             }
                             SquareButton {
                                 text: qsTr("Launch with GDB")
-                                enabled: !backend.sessionRunning
+                                enabled: !backend.sessionStarting && !backend.sessionRunning
                                 onClicked: launchMenu.open()
                                 Menu {
                                     id: launchMenu
@@ -1122,18 +1170,31 @@ ApplicationWindow {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
                             visible: backend.alertText.length > 0
-                            implicitHeight: alertRow.implicitHeight + 12
-                            color: Qt.alpha(Material.color(Material.Orange, Material.Shade900), 0.9)
+                            implicitHeight: alertRow.implicitHeight + 20
+                            color: Qt.alpha("#f7768e", 0.14)
                             border.width: 0
 
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: 3
+                                color: "#f7768e"
+                            }
                             RowLayout {
                                 id: alertRow
                                 anchors.fill: parent
-                                anchors.margins: 6
-                                spacing: 8
+                                anchors.margins: 10
+                                anchors.leftMargin: 16
+                                spacing: 12
+                                Label {
+                                    text: qsTr("Error")
+                                    font.weight: Font.DemiBold
+                                    color: "#f7768e"
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     color: theme.foreground
@@ -1141,29 +1202,74 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                 }
                                 SquareButton {
-                                    text: qsTr("OK")
+                                    text: qsTr("Close")
                                     onClicked: backend.clearAlert()
                                 }
                             }
                         }
 
-                        Flow {
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            visible: backend.error.length > 0
+                            implicitHeight: errorRow.implicitHeight + 20
+                            color: Qt.alpha("#f7768e", 0.14)
+                            border.width: 0
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: 3
+                                color: "#f7768e"
+                            }
+                            RowLayout {
+                                id: errorRow
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                anchors.leftMargin: 16
+                                spacing: 12
+                                Label {
+                                    text: qsTr("Error")
+                                    font.weight: Font.DemiBold
+                                    color: "#f7768e"
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    color: theme.foreground
+                                    text: backend.error
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                        }
+
+                        GridLayout {
                             id: sessionForms
                             Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 8
-                            spacing: 16
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            Layout.bottomMargin: 12
+                            columns: width >= 1000 ? 3 : (width >= 680 ? 2 : 1)
+                            columnSpacing: 16
+                            rowSpacing: 12
 
                             ColumnLayout {
-                                width: Math.min(310, sessionForms.width)
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 330
+                                Layout.alignment: Qt.AlignTop
                                 spacing: 8
 
                                 SectionLabel { text: qsTr("Game execution") }
 
+                                Label {
+                                    text: qsTr("Game executable")
+                                    color: theme.muted
+                                    font.pixelSize: theme.fontSizeCaption
+                                }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    Label { text: qsTr("Game executable") }
                                     SquareTextField {
                                         Layout.fillWidth: true
                                         text: root.gamePath
@@ -1173,40 +1279,50 @@ ApplicationWindow {
                                     SquareButton { text: qsTr("Browse..."); onClicked: backend.browseGame() }
                                 }
 
-                                RowLayout {
+                                Label {
+                                    text: qsTr("Command-line options")
+                                    color: theme.muted
+                                    font.pixelSize: theme.fontSizeCaption
+                                }
+                                SquareTextField {
                                     Layout.fillWidth: true
-                                    spacing: 8
-                                    Label { text: qsTr("Command-line options") }
-                                    SquareTextField {
-                                        Layout.fillWidth: true
-                                        text: root.gameArgs
-                                        onTextEdited: root.gameArgs = text
-                                    }
-                            }
+                                    text: root.gameArgs
+                                    onTextEdited: root.gameArgs = text
+                                }
                                 Label {
                                     Layout.fillWidth: true
                                     visible: root.state.forceSoftwareRendering !== true
                                     text: qsTr("Savestates will likely not work unless you check [Video > Force software rendering]")
                                     wrapMode: Text.WordWrap
+                                    color: theme.muted
+                                    font.pixelSize: theme.fontSizeCaption
                                 }
                                 Label {
                                     Layout.fillWidth: true
                                     visible: root.state.muteAudio !== true
                                     text: qsTr("Savestates will likely not work unless you check [Sound > Mute]")
                                     wrapMode: Text.WordWrap
+                                    color: theme.muted
+                                    font.pixelSize: theme.fontSizeCaption
                                 }
                             }
 
                             ColumnLayout {
-                                width: Math.min(500, sessionForms.width)
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 330
+                                Layout.alignment: Qt.AlignTop
                                 spacing: 8
 
                                 SectionLabel { text: qsTr("Movie recording") }
 
+                                Label {
+                                    text: qsTr("Movie file:")
+                                    color: theme.muted
+                                    font.pixelSize: theme.fontSizeCaption
+                                }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
-                                    Label { text: qsTr("Movie file:") }
                                     SquareTextField {
                                         Layout.fillWidth: true
                                         text: root.moviePath
@@ -1239,15 +1355,15 @@ ApplicationWindow {
                                     }
                                 }
 
-                                RowLayout {
+                                Label {
+                                    text: qsTr("Authors:")
+                                    color: theme.muted
+                                    font.pixelSize: theme.fontSizeCaption
+                                }
+                                SquareTextField {
                                     Layout.fillWidth: true
-                                    spacing: 8
-                                    Label { text: qsTr("Authors:") }
-                                    SquareTextField {
-                                        Layout.fillWidth: true
-                                        text: root.author
-                                        onTextEdited: root.author = text
-                                    }
+                                    text: root.author
+                                    onTextEdited: root.author = text
                                 }
 
                                 Flow {
@@ -1260,7 +1376,9 @@ ApplicationWindow {
                             }
 
                             ColumnLayout {
-                                width: Math.min(420, sessionForms.width)
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 330
+                                Layout.alignment: Qt.AlignTop
                                 spacing: 8
 
                                 SectionLabel { text: qsTr("General options") }
@@ -1340,18 +1458,6 @@ ApplicationWindow {
                                         onClicked: backend.setRealtime(root.realSec, root.realNsec)
                                     }
                                 }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: backend.error.length > 0 ? theme.controlHeight : 0
-                            visible: backend.error.length > 0
-                            border.width: 0
-                            color: Material.color(Material.Red, Material.Shade900)
-                            Label {
-                                anchors.centerIn: parent
-                                text: backend.error
                             }
                         }
                     }

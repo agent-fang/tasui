@@ -5,13 +5,13 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
-#include <QWindow>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
 
 #include <functional>
 
+#include "hyprpreview.h"
 #include "inputmodel.h"
 class QLocalSocket;
 class QTimer;
@@ -39,7 +39,9 @@ class Backend : public QObject
     Q_PROPERTY(QVariantMap runtimeSettings READ runtimeSettings NOTIFY runtimeSettingsChanged)
     Q_PROPERTY(QVariantMap moviePreferences READ moviePreferences NOTIFY moviePreferencesChanged)
     Q_PROPERTY(QVariantMap pathSettings READ pathSettings NOTIFY pathSettingsChanged)
-    Q_PROPERTY(QWindow *gameWindow READ gameWindow NOTIFY gameWindowChanged)
+    Q_PROPERTY(bool sessionStarting READ sessionStarting NOTIFY sessionStartingChanged)
+    Q_PROPERTY(bool previewPaired READ previewPaired NOTIFY previewChanged)
+    Q_PROPERTY(QString previewError READ previewError NOTIFY previewChanged)
     Q_PROPERTY(QStringList recentGamePaths READ recentGamePaths NOTIFY recentPathsChanged)
     Q_PROPERTY(QStringList recentMoviePaths READ recentMoviePaths NOTIFY recentPathsChanged)
     Q_PROPERTY(QVariantList changeLogEntries READ changeLogEntries NOTIFY changeLogChanged)
@@ -52,7 +54,10 @@ public:
     ~Backend() override;
 
     QVariantMap state() const { return m_state; }
-    bool sessionRunning() const { return m_process.state() != QProcess::NotRunning; }
+    bool sessionRunning() const
+    {
+        return m_process.state() != QProcess::NotRunning || (m_attached && connected());
+    }
     bool connected() const;
     InputModel *inputModel() const { return m_inputModel; }
     QString error() const { return m_error; }
@@ -60,7 +65,9 @@ public:
     QString initialMovie() const { return m_initialMovie; }
     QVariantList markers() const { return m_markers; }
     QVariantList availableInputs() const { return m_availableInputs; }
-    QWindow *gameWindow() const { return m_gameWindow; }
+    bool sessionStarting() const { return m_sessionStarting; }
+    bool previewPaired() const { return m_preview.paired(); }
+    QString previewError() const { return m_preview.error(); }
     QVariantList frameEvents() const { return m_frameEvents; }
     QString alertText() const { return m_alertText; }
     QVariantMap movieSettings() const { return m_movieSettings; }
@@ -80,6 +87,7 @@ public:
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
 
+    Q_INVOKABLE void setPreviewRect(const QRect &rect, bool controlsActive) { m_preview.setRect(rect, controlsActive); }
     Q_INVOKABLE void startSession(const QVariantMap &options);
     Q_INVOKABLE void attachToBackend(const QString &path);
     Q_INVOKABLE void stopSession();
@@ -158,7 +166,8 @@ signals:
     void pathBrowsed(const QString &kind, const QString &path);
     void markersChanged();
     void availableInputsChanged();
-    void gameWindowChanged();
+    void sessionStartingChanged();
+    void previewChanged();
     void frameEventsChanged();
     void recentPathsChanged();
     void movieSettingsChanged();
@@ -187,11 +196,12 @@ private:
     void fetchChunk(int generation, int start, int total);
     void setState(const QJsonObject &state);
     QString socketPath() const;
-    void updateGameWindow(quint32 windowId);
+    void launchSession(const QVariantMap &options);
     bool eventFilter(QObject *object, QEvent *event) override;
     void requestInputMapping(const QString &command, const QJsonObject &args = {});
 
     InputModel *m_inputModel;
+    HyprPreview m_preview;
     QProcess m_process;
     QLocalSocket *m_socket = nullptr;
     QTimer *m_pollTimer;
@@ -210,6 +220,8 @@ private:
     QString m_pendingAuthor;
     QString m_pendingDebug;
     bool m_pendingSkipSettings = false;
+    bool m_sessionStarting = false;
+    bool m_attached = false;
     bool m_configureOnly = false;
     bool m_playback = false;
     int m_pendingFpsNum = 60;
@@ -237,8 +249,6 @@ private:
     int m_mappingCaptureGroup = -1;
     int m_mappingCaptureRow = -1;
     QString m_alertText;
-    quint32 m_gameWindowId = 0;
-    QWindow *m_gameWindow = nullptr;
 };
 
 #endif

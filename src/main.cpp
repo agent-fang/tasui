@@ -27,6 +27,8 @@ static QJsonObject describeItem(QQuickItem *item, QQuickItem *root)
     entry["h"] = item->height();
     entry["visible"] = item->isVisible();
     entry["opacity"] = item->opacity();
+    if (!item->objectName().isEmpty())
+        entry["objectName"] = item->objectName();
 
     const QVariant radius = item->property("radius");
     if (radius.isValid())
@@ -81,14 +83,16 @@ static void dumpGeometry(QQuickWindow *window, const QString &path)
 
 int main(int argc, char *argv[])
 {
-    // The backend creates XCB game windows, which Qt can embed only on XCB.
-    const QString platform = qEnvironmentVariable("QT_QPA_PLATFORM");
-    if (platform.isEmpty() || platform.startsWith(QStringLiteral("wayland")))
-        qputenv("QT_QPA_PLATFORM", "xcb");
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")
+        && (!qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+            || !qEnvironmentVariableIsEmpty("WAYLAND_SOCKET"))) {
+        qputenv("QT_QPA_PLATFORM", "wayland");
+    }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("tasui");
     app.setDesktopFileName("tasui");
+    QQuickWindow::setDefaultAlphaBuffer(true);
 
     Theme theme;
     Backend backend;
@@ -131,16 +135,16 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    const QString attach = qEnvironmentVariable("TASUI_ATTACH");
     const QString autostart = qEnvironmentVariable("TASUI_START_GAME");
-    if (!autostart.isEmpty())
+    if (!attach.isEmpty()) {
+        backend.attachToBackend(attach);
+    } else if (!autostart.isEmpty()) {
         backend.startSession(QVariantMap{
             {QStringLiteral("game"), autostart},
             {QStringLiteral("movie"), qEnvironmentVariable("TASUI_START_MOVIE")},
         });
-
-    const QString attach = qEnvironmentVariable("TASUI_ATTACH");
-    if (!attach.isEmpty())
-        backend.attachToBackend(attach);
+    }
 
     const QString geometry = qEnvironmentVariable("TASUI_GEOMETRY");
     if (!geometry.isEmpty()) {
