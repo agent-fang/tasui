@@ -5,6 +5,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QScreen>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,6 +14,7 @@
 #include "backend.h"
 #include "inputmodel.h"
 #include "theme.h"
+#include "tstranslator.h"
 
 static QJsonObject describeItem(QQuickItem *item, QQuickItem *root)
 {
@@ -38,19 +40,29 @@ static QJsonObject describeItem(QQuickItem *item, QQuickItem *root)
         }
     }
 
+    const QVariant text = item->property("text");
+    if (text.isValid())
+        entry["text"] = text.toString();
     const QVariant color = item->property("color");
     if (color.isValid() && color.canConvert<QColor>())
         entry["color"] = color.value<QColor>().name(QColor::HexArgb);
     return entry;
 }
 
-static void dumpItem(QQuickItem *item, QQuickItem *root, QJsonArray &out)
+static void dumpItem(QQuickItem *item, QQuickItem *root, QJsonArray &out,
+                     bool inVerticalScroll = false)
 {
     if (!item->isVisible() || item->width() <= 0 || item->height() <= 0)
         return;
-    out.append(describeItem(item, root));
+    auto entry = describeItem(item, root);
+    if (inVerticalScroll)
+        entry["inVerticalScroll"] = true;
+    out.append(entry);
+    const bool scrolling = inVerticalScroll
+        || (item->inherits("QQuickFlickable") && item->clip()
+            && item->property("contentHeight").toReal() > item->height());
     for (QQuickItem *child : item->childItems())
-        dumpItem(child, root, out);
+        dumpItem(child, root, out, scrolling);
 }
 
 static void dumpGeometry(QQuickWindow *window, const QString &path)
@@ -69,6 +81,11 @@ static void dumpGeometry(QQuickWindow *window, const QString &path)
 
 int main(int argc, char *argv[])
 {
+    // The backend creates XCB game windows, which Qt can embed only on XCB.
+    const QString platform = qEnvironmentVariable("QT_QPA_PLATFORM");
+    if (platform.isEmpty() || platform.startsWith(QStringLiteral("wayland")))
+        qputenv("QT_QPA_PLATFORM", "xcb");
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("tasui");
     app.setDesktopFileName("tasui");
@@ -76,14 +93,31 @@ int main(int argc, char *argv[])
     Theme theme;
     Backend backend;
 
+    TsTranslator translator;
+    QString translationError;
+    if (!translator.loadCatalog(QStringLiteral(":/translations/tasui_zh_CN.ts"), &translationError)) {
+        qCritical().noquote() << "Cannot load zh_CN translations:" << translationError;
+        return 1;
+    }
+    app.installTranslator(&translator);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
 
+    QRect availableGeometry(0, 0, 1600, 1000);
+    if (QScreen *screen = app.primaryScreen())
+        availableGeometry = screen->availableGeometry();
+    const QSize availableSize = availableGeometry.size();
+    const int minimumWindowWidth = qMin(480, availableSize.width());
+    const int minimumWindowHeight = qMin(420, availableSize.height());
     const int startupWidth = qEnvironmentVariableIsSet("TASUI_WIDTH")
-        ? qEnvironmentVariableIntValue("TASUI_WIDTH") : 1920;
+        ? qEnvironmentVariableIntValue("TASUI_WIDTH")
+        : qMax(minimumWindowWidth, qMin(1600, availableSize.width() * 9 / 10));
     const int startupHeight = qEnvironmentVariableIsSet("TASUI_HEIGHT")
-        ? qEnvironmentVariableIntValue("TASUI_HEIGHT") : 1080;
+        ? qEnvironmentVariableIntValue("TASUI_HEIGHT")
+        : qMax(minimumWindowHeight, qMin(1000, availableSize.height() * 9 / 10));
+    engine.rootContext()->setContextProperty("minimumWindowWidth", minimumWindowWidth);
+    engine.rootContext()->setContextProperty("minimumWindowHeight", minimumWindowHeight);
     engine.rootContext()->setContextProperty("startupWidth", startupWidth);
     engine.rootContext()->setContextProperty("startupHeight", startupHeight);
 

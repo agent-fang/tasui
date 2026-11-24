@@ -2,10 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+python3 tests/ui_inventory_check.py
+python3 tests/translation_catalog_check.py
 ./bin/build
 
 status=0
-for size in 1920x1080 2560x1440; do
+for size in 480x480 800x720 1920x1080 2560x1440; do
     width=${size%x*}
     height=${size#*x}
     dump="/tmp/tasui-geometry-${size}.json"
@@ -14,5 +16,11 @@ for size in 1920x1080 2560x1440; do
     echo "== $size"
     python3 tests/geometry_check.py "$dump" || status=1
 done
+
+test_build="$(mktemp -d)"
+trap 'rm -rf "$test_build"' EXIT
+qmake6 "$PWD/tests/backend_preferences_test.pro" -o "$test_build/Makefile"
+make -j"$(nproc)" -C "$test_build"
+QT_QPA_PLATFORM=offscreen "$test_build/backend_preferences_test"
 
 exit "$status"

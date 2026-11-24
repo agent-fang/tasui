@@ -1,6 +1,16 @@
 <RCC>
     <qresource prefix="/">
         <file>Main.qml</file>
+        <file>ui/MainStatusBar.qml</file>
+        <file>ui/settings/SettingsSurfaces.qml</file>
+        <file>ui/settings/ExecutableOptions.qml</file>
+        <file>ui/settings/MovieSettings.qml</file>
+        <file>ui/input/InputAuxSurfaces.qml</file>
+        <file>ui/controllers/ControllerSurfaces.qml</file>
+        <file>ui/tools/ToolSurfaces.qml</file>
+        <file>ui/tools/MemoryTools.qml</file>
+        <file>ui/tools/RuntimeTools.qml</file>
+        <file>ui/tools/EncodingConfiguration.qml</file>
         <file>SquareButton.qml</file>
         <file>SquareComboBox.qml</file>
         <file>SquareSpinBox.qml</file>
@@ -8,5 +18,6 @@
         <file>SquareCheckBox.qml</file>
         <file>SquareRadioButton.qml</file>
         <file>SectionLabel.qml</file>
+        <file alias="translations/tasui_zh_CN.ts">../translations/tasui_zh_CN.ts</file>
     </qresource>
 </RCC>

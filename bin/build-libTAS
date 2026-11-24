@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly expected_revision=8eef3f194c6092fc4cc7f269aed9455e82fd148b
+readonly script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+readonly repo_root="$(dirname -- "$script_dir")"
+readonly source_root="${1:-${LIBTAS_SOURCE:-}}"
+
+if [[ -z "$source_root" ]]; then
+    printf 'usage: %s /path/to/libTAS-source\n' "$0" >&2
+    printf 'or set LIBTAS_SOURCE to the source directory.\n' >&2
+    exit 2
+fi
+if ! git -C "$source_root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'not a libTAS git worktree: %s\n' "$source_root" >&2
+    exit 2
+fi
+
+revision="$(git -C "$source_root" rev-parse HEAD)"
+if [[ "$revision" != "$expected_revision" ]]; then
+    printf 'expected libTAS revision %s, found %s\n' "$expected_revision" "$revision" >&2
+    exit 2
+fi
+
+patch_file="$repo_root/patches/libTAS-typed-ui-ipc.patch"
+if patch --batch --forward --dry-run --fuzz=0 -p1 -d "$source_root" < "$patch_file" >/dev/null 2>&1; then
+    patch --batch --forward --fuzz=0 -p1 -d "$source_root" < "$patch_file"
+elif patch --batch --forward --dry-run --fuzz=0 -R -p1 -d "$source_root" < "$patch_file" >/dev/null 2>&1; then
+    printf 'backend IPC patch already applied\n'
+else
+    printf 'patch does not apply cleanly; source tree is unchanged\n' >&2
+    exit 1
+fi
+
+(
+    cd "$source_root"
+    aclocal
+    autoconf
+    autoheader
+    automake --add-missing
+    mkdir -p build
+    cd build
+    CXXFLAGS="-O2 -g -Wall -pedantic" ../configure
+    make -j"$(nproc)"
+)
+printf 'built patched libTAS at %s/build/src/program/libTAS\n' "$source_root"

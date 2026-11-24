@@ -1,0 +1,1601 @@
+{
+  "schema_version": 2,
+  "baseline": {
+    "repository": "libTAS",
+    "revision": "8eef3f194c6092fc4cc7f269aed9455e82fd148b",
+    "source_root": "/home/fang/tmp/202611_ltas/libTAS-src/src/program/ui",
+    "ipc_source": "/home/fang/tmp/202611_ltas/libTAS-src/src/program/IpcServer.cpp",
+    "scope": "Native Qt UI at pinned revision; retain the existing 27 surfaces. Supplemental source_catalog records source-backed visible strings, controls/actions, chooser flows, and conditional behavior. Qt-generated standard button captions and runtime/model-generated values are marked as such."
+  },
+  "surfaces": [
+    {
+      "id": "main-window",
+      "title": "libTAS v%1.%2.%3 (optional interim commit/date suffix)",
+      "source": "MainWindow.cpp:114-128",
+      "component": "src/Main.qml; src/ui/MainStatusBar.qml",
+      "translation": "zh_CN",
+      "actions": "partial",
+      "visible_strings": [
+        "Browse...",
+        "Set",
+        "Start",
+        "Stop",
+        "Kill",
+        "Savestates will likely not work unless you check [Video > Force software rendering]",
+        "Savestates will likely not work unless you check [Sound > Mute]",
+        "Game execution",
+        "Game executable",
+        "Command-line options",
+        "Movie recording",
+        "Movie file:",
+        "Authors:",
+        "Movie frame count:",
+        "Rerecord count:",
+        "Movie status",
+        "General options",
+        "Frame:",
+        "Frames per second:",
+        "Elapsed time:",
+        "sec",
+        "nsec",
+        "Current time: %1m %2s",
+        "Movie length: %1m %2s",
+        "Movie length: -",
+        "Current FPS: %1 / %2",
+        "Current FPS: - / -"
+      ],
+      "source_refs": "MainWindow.cpp:168-402,822-1082"
+    },
+    {
+      "id": "executable-options",
+      "title": "Executable Options",
+      "source": "ExecutableWindow.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml; src/ui/settings/ExecutableOptions.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "settings-runtime",
+      "title": "Settings / Runtime",
+      "source": "settings/RuntimePane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "settings-movie",
+      "title": "Settings / Movie",
+      "source": "settings/MoviePane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "settings-input",
+      "title": "Settings / Input",
+      "source": "settings/InputPane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "settings-audio",
+      "title": "Settings / Audio",
+      "source": "settings/AudioPane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "settings-video",
+      "title": "Settings / Video",
+      "source": "settings/VideoPane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "settings-debug",
+      "title": "Settings / Debug",
+      "source": "settings/DebugPane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "settings-game-specific",
+      "title": "Settings / Game Specific",
+      "source": "settings/GameSpecificPane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "settings-paths",
+      "title": "Settings / Paths",
+      "source": "settings/PathPane.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "movie-settings",
+      "title": "Movie Settings",
+      "source": "MovieSettingsWindow.cpp",
+      "component": "src/ui/settings/SettingsSurfaces.qml; src/ui/settings/MovieSettings.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "annotations",
+      "title": "Annotations",
+      "source": "AnnotationsWindow.cpp",
+      "component": "src/ui/input/InputAuxSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "input-editor",
+      "title": "Input Editor",
+      "source": "InputEditorWindow.cpp; InputEditorView.cpp",
+      "component": "src/Main.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "input-events",
+      "title": "Edit Frame Events",
+      "source": "InputEventWindow.cpp; InputEventModel.cpp",
+      "component": "src/ui/input/InputAuxSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "analog-inputs",
+      "title": "Analog Inputs",
+      "source": "AnalogInputsWindow.cpp; AnalogInputsModel.cpp",
+      "component": "src/ui/input/InputAuxSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "movie-change-log",
+      "title": "Movie Change Log",
+      "source": "InputChangeLogWindow.cpp; InputChangeLogModel.cpp",
+      "component": "src/ui/input/InputAuxSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "partial"
+    },
+    {
+      "id": "encode",
+      "title": "Encoding configuration",
+      "source": "EncodeWindow.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/EncodingConfiguration.qml",
+      "translation": "zh_CN",
+      "actions": "typed-ipc"
+    },
+    {
+      "id": "game-information",
+      "title": "Game information",
+      "source": "GameInfoWindow.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/RuntimeTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "input-mapping",
+      "title": "Input mapping",
+      "source": "InputWindow.cpp",
+      "component": "src/ui/controllers/ControllerSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "controller-inputs",
+      "title": "Controller inputs",
+      "source": "ControllerTabWindow.cpp; ControllerWidget.cpp; ControllerAxisWidget.cpp",
+      "component": "src/ui/controllers/ControllerSurfaces.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "ram-search",
+      "title": "Ram Search",
+      "source": "RamSearchWindow.cpp; RamSearchModel.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/MemoryTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "ram-watch",
+      "title": "Ram Watch",
+      "source": "RamWatchWindow.cpp; RamWatchView.cpp; RamWatchModel.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/MemoryTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "ram-watch-edit",
+      "title": "Ram Watch Edit",
+      "source": "RamWatchEditWindow.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/MemoryTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "pointer-scan",
+      "title": "Pointer Scan",
+      "source": "PointerScanWindow.cpp; PointerScanModel.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/MemoryTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "hex-view",
+      "title": "Hex View",
+      "source": "HexViewWindow.cpp; HexDelegate.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/MemoryTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "lua-console",
+      "title": "Lua Console",
+      "source": "LuaConsoleWindow.cpp; LuaConsoleModel.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/RuntimeTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    },
+    {
+      "id": "time-trace",
+      "title": "Time Trace",
+      "source": "TimeTraceWindow.cpp; TimeTraceModel.cpp",
+      "component": "src/ui/tools/ToolSurfaces.qml; src/ui/tools/RuntimeTools.qml",
+      "translation": "zh_CN",
+      "actions": "visual"
+    }
+  ],
+  "progress": {
+    "main-window": {
+      "behavior": "partial",
+      "verification": "e2e",
+      "remaining": [
+        "Finish and verify listed main-window actions end to end"
+      ]
+    },
+    "executable-options": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify option editing, validation, and persistence end to end"
+      ]
+    },
+    "settings-runtime": {
+      "behavior": "partial",
+      "verification": "smoke",
+      "remaining": [
+        "Verify runtime settings persistence through the native backend"
+      ]
+    },
+    "settings-movie": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify movie setting read/write and persistence end to end"
+      ]
+    },
+    "settings-input": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify input setting read/write and persistence end to end"
+      ]
+    },
+    "settings-audio": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify audio setting read/write and persistence end to end"
+      ]
+    },
+    "settings-video": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify video setting read/write and persistence end to end"
+      ]
+    },
+    "settings-debug": {
+      "behavior": "partial",
+      "verification": "smoke",
+      "remaining": [
+        "Verify debug print category persistence through the native backend"
+      ]
+    },
+    "settings-game-specific": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify game-specific settings effects and persistence end to end"
+      ]
+    },
+    "settings-paths": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify path editing, chooser actions, and persistence end to end"
+      ]
+    },
+    "movie-settings": {
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": []
+    },
+    "annotations": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify annotation editing and movie persistence end to end"
+      ]
+    },
+    "input-editor": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify input editing, undo/redo, markers, and event actions against a real movie"
+      ]
+    },
+    "input-events": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify event editing, save, cancel, and resulting movie state"
+      ]
+    },
+    "analog-inputs": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify analog input selection adds editable columns to the input editor"
+      ]
+    },
+    "movie-change-log": {
+      "behavior": "partial",
+      "verification": "smoke",
+      "remaining": [
+        "Verify history selection applies undo and redo to a real movie"
+      ]
+    },
+    "encode": {
+      "behavior": "partial",
+      "verification": "not-run",
+      "remaining": [
+        "Verify encode configuration and start/stop output end to end"
+      ]
+    },
+    "game-information": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Bind game capability data and verify displayed values"
+      ]
+    },
+    "input-mapping": {
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": []
+    },
+    "controller-inputs": {
+      "behavior": "partial",
+      "verification": "smoke",
+      "remaining": [
+        "Verify controller edits reach and update a real game"
+      ]
+    },
+    "ram-search": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement memory search actions and validate search results"
+      ]
+    },
+    "ram-watch": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement watch list CRUD, file I/O, and live value updates"
+      ]
+    },
+    "ram-watch-edit": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement watch editing, offsets, freeze, and poke behavior"
+      ]
+    },
+    "pointer-scan": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement pointer scan, result actions, and pointermap file I/O"
+      ]
+    },
+    "hex-view": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement memory navigation and value read/write behavior"
+      ]
+    },
+    "lua-console": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement script lifecycle, execution, and output handling"
+      ]
+    },
+    "time-trace": {
+      "behavior": "visual-only",
+      "verification": "not-run",
+      "remaining": [
+        "Implement trace controls, hash selection, and result display"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "file.open-executable",
+      "source": "MainWindow.cpp:604-612",
+      "label": "Open Executable...",
+      "trigger": "slotBrowseGamePath",
+      "enabled_when": "session inactive",
+      "behavior": "opens executable file chooser; selected path becomes game executable"
+    },
+    {
+      "id": "file.executable-options",
+      "source": "MainWindow.cpp:608; WindowManager.cpp:92,220",
+      "label": "Executable Options...",
+      "trigger": "showExecutableWindow"
+    },
+    {
+      "id": "settings.open-runtime",
+      "source": "MainWindow.cpp:615-616; WindowManager.cpp:225-227",
+      "label": "Runtime...",
+      "trigger": "openRuntimeSettingsWindow"
+    },
+    {
+      "id": "settings.open-movie",
+      "source": "MainWindow.cpp:617; WindowManager.cpp:230-232",
+      "label": "Movie...",
+      "trigger": "openMovieSettingsTab"
+    },
+    {
+      "id": "settings.open-inputs",
+      "source": "MainWindow.cpp:618; WindowManager.cpp:235-237",
+      "label": "Inputs...",
+      "trigger": "openInputSettingsTab"
+    },
+    {
+      "id": "settings.open-audio",
+      "source": "MainWindow.cpp:619; WindowManager.cpp:240-242",
+      "label": "Audio...",
+      "trigger": "openAudioSettingsTab"
+    },
+    {
+      "id": "settings.open-video",
+      "source": "MainWindow.cpp:620; WindowManager.cpp:245-247",
+      "label": "Video...",
+      "trigger": "openVideoSettingsTab"
+    },
+    {
+      "id": "settings.open-debug",
+      "source": "MainWindow.cpp:621; WindowManager.cpp:250-252",
+      "label": "Debug...",
+      "trigger": "openDebugSettingsTab"
+    },
+    {
+      "id": "settings.open-game-specific",
+      "source": "MainWindow.cpp:622; WindowManager.cpp:255-257",
+      "label": "Game Specific...",
+      "trigger": "openGameSpecificSettingsTab"
+    },
+    {
+      "id": "settings.open-paths",
+      "source": "MainWindow.cpp:623; WindowManager.cpp:260-262",
+      "label": "Paths...",
+      "trigger": "openPathSettingsTab"
+    },
+    {
+      "id": "movie.open",
+      "source": "MainWindow.cpp:634",
+      "label": "Open Movie...",
+      "trigger": "slotBrowseMoviePath",
+      "enabled_when": "session inactive"
+    },
+    {
+      "id": "movie.save",
+      "source": "MainWindow.cpp:636",
+      "label": "Save Movie",
+      "trigger": "slotSaveMovie",
+      "enabled_when": "movie loaded",
+      "shortcut": "Ctrl+S"
+    },
+    {
+      "id": "movie.export",
+      "source": "MainWindow.cpp:638",
+      "label": "Export Movie...",
+      "trigger": "slotExportMovie",
+      "enabled_when": "movie loaded"
+    },
+    {
+      "id": "movie.settings",
+      "source": "MainWindow.cpp:640; WindowManager.cpp:265",
+      "label": "Movie Settings...",
+      "trigger": "showMovieSettingsWindow",
+      "enabled_when": "movie loaded"
+    },
+    {
+      "id": "movie.skip-settings",
+      "source": "MainWindow.cpp:642-644",
+      "label": "Don't enforce movie settings",
+      "trigger": "toggle movie.header.skipLoadSettings",
+      "enabled_when": "movie loaded",
+      "tooltip": "When checked, settings stored inside the movie metadata won't be enforced (e.g. initial time, mouse/controller support, framerate...). You can then save your movie with the new settings."
+    },
+    {
+      "id": "movie.annotations",
+      "source": "MainWindow.cpp:648; WindowManager.cpp:270-272",
+      "label": "Annotations...",
+      "trigger": "showAnnotationsWindow",
+      "enabled_when": "movie loaded"
+    },
+    {
+      "id": "movie.pause-at-frame",
+      "source": "MainWindow.cpp:653,1387-1388",
+      "label": "Pause Movie at frame...",
+      "trigger": "slotPauseMovie",
+      "behavior": "integer prompt; zero disables, negative means frames before movie end"
+    },
+    {
+      "id": "movie.auto-restart",
+      "source": "MainWindow.cpp:654-659",
+      "label": "Auto-restart game",
+      "trigger": "toggle config.auto_restart",
+      "tooltip": "When checked, the game will automatically restart if closed, except when using the Stop button"
+    },
+    {
+      "id": "movie.input-editor",
+      "source": "MainWindow.cpp:662; WindowManager.cpp:275-277",
+      "label": "Input Editor...",
+      "trigger": "showInputEditorWindow",
+      "enabled_when": "movie loaded"
+    },
+    {
+      "id": "tools.configure-encode",
+      "source": "MainWindow.cpp:669; WindowManager.cpp:285",
+      "label": "Configure encode...",
+      "trigger": "showEncodeWindow"
+    },
+    {
+      "id": "tools.toggle-encode",
+      "source": "MainWindow.cpp:670,819-820,913-917",
+      "label": "Start encode / Stop encode",
+      "trigger": "slotToggleEncode",
+      "behavior": "label switches to Stop encode while active"
+    },
+    {
+      "id": "tools.screenshot",
+      "source": "MainWindow.cpp:671,1490-1513",
+      "label": "Screenshot...",
+      "trigger": "slotScreenshot"
+    },
+    {
+      "id": "tools.slow-motion",
+      "source": "MainWindow.cpp:547-550,675",
+      "label": "Slow Motion: 100% (normal speed); 50%; 25%; 12%",
+      "trigger": "select slowdown QActionGroup option",
+      "behavior": "speed divisors 1, 2, 4, 8"
+    },
+    {
+      "id": "tools.fast-forward",
+      "source": "MainWindow.cpp:559-570,680-683",
+      "label": "Fast-forward mode: Skipping sleep; Skipping audio mixing; Skipping no rendering; Skipping most rendering; Skipping all rendering",
+      "trigger": "select fastforward mode QActionGroup option"
+    },
+    {
+      "id": "tools.save-state",
+      "source": "MainWindow.cpp:581,687-688",
+      "label": "Save State / Slot %1",
+      "trigger": "save selected numbered savestate slot"
+    },
+    {
+      "id": "tools.load-state",
+      "source": "MainWindow.cpp:583,689-690",
+      "label": "Load State / Slot %1",
+      "trigger": "load selected numbered state slot"
+    },
+    {
+      "id": "tools.load-branch",
+      "source": "MainWindow.cpp:585,691-692",
+      "label": "Load Branch / Slot %1",
+      "trigger": "load selected numbered branch slot"
+    },
+    {
+      "id": "tools.game-information",
+      "source": "MainWindow.cpp:696; WindowManager.cpp:290",
+      "label": "Game information...",
+      "trigger": "showGameInfoWindow"
+    },
+    {
+      "id": "tools.ram-search",
+      "source": "MainWindow.cpp:700; WindowManager.cpp:295-297",
+      "label": "Ram Search...",
+      "trigger": "showRamSearchWindow"
+    },
+    {
+      "id": "tools.ram-watch",
+      "source": "MainWindow.cpp:701; WindowManager.cpp:300-302",
+      "label": "Ram Watch...",
+      "trigger": "showRamWatchWindow"
+    },
+    {
+      "id": "tools.hex-edit",
+      "source": "MainWindow.cpp:702; WindowManager.cpp:305-307",
+      "label": "Hex Edit...",
+      "trigger": "showHexViewWindow"
+    },
+    {
+      "id": "tools.lua-console",
+      "source": "MainWindow.cpp:706; WindowManager.cpp:310-312",
+      "label": "Lua Console...",
+      "trigger": "showLuaConsoleWindow"
+    },
+    {
+      "id": "input.configure-mapping",
+      "source": "MainWindow.cpp:727; WindowManager.cpp:320,355",
+      "label": "Configure mapping...",
+      "trigger": "showInputWindow"
+    },
+    {
+      "id": "input.mouse-relative",
+      "source": "MainWindow.cpp:729",
+      "label": "Mouse relative mode",
+      "trigger": "toggle config.sc.mouse_mode_relative"
+    },
+    {
+      "id": "input.joystick",
+      "source": "MainWindow.cpp:735; WindowManager.cpp:325-327",
+      "label": "Joystick inputs...",
+      "trigger": "showControllerTabWindow"
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "movie-overwrite",
+      "source": "ErrorChecking.cpp",
+      "title": "Movie overwrite",
+      "message": "The movie file %1 does exist. Do you want to overwrite it?",
+      "choices": [
+        "OK",
+        "Cancel"
+      ],
+      "trigger": "movie creation collision"
+    },
+    {
+      "id": "error",
+      "source": "ErrorChecking.cpp",
+      "title": "Error",
+      "message": "dynamic native error text",
+      "trigger": "native validation or operation failure"
+    },
+    {
+      "id": "invalid-environment-variable",
+      "source": "ExecutableWindow.cpp",
+      "title": "Invalid environment variable",
+      "message": "Row %1 has an invalid variable name. Use [A-Za-z_][A-Za-z0-9_]*.",
+      "trigger": "environment variable validation failure"
+    },
+    {
+      "id": "choose-working-directory",
+      "source": "ExecutableWindow.cpp",
+      "title": "Choose a working directory",
+      "trigger": "native directory chooser"
+    },
+    {
+      "id": "choose-watch-file",
+      "source": "RamWatchWindow.cpp",
+      "title": "Choose a watch file",
+      "filter": "watch files (*.wch)",
+      "trigger": "watch load/save"
+    },
+    {
+      "id": "pointermap-file",
+      "source": "PointerScanWindow.cpp",
+      "titles": [
+        "Save pointermap",
+        "Open pointermap"
+      ],
+      "filter": "pointermap files (*.pm)",
+      "trigger": "pointer scan load/save"
+    },
+    {
+      "id": "lua-script-file",
+      "source": "LuaConsoleWindow.cpp",
+      "title": "Lua script",
+      "trigger": "add script"
+    },
+    {
+      "id": "press-key",
+      "source": "KeyPressedDialog.cpp",
+      "message": "Press a key",
+      "trigger": "input mapping capture"
+    },
+    {
+      "id": "input-events",
+      "source": "InputEventWindow.cpp",
+      "title": "Edit Frame Events; Edit Frame %1 Events",
+      "buttons": [
+        "Save",
+        "Cancel",
+        "New Input",
+        "Remove Input",
+        "Clear Inputs"
+      ],
+      "trigger": "edit frame events"
+    },
+    {
+      "id": "ram-watch-edit",
+      "source": "RamWatchEditWindow.cpp",
+      "buttons": [
+        "Save",
+        "Cancel",
+        "Add Offset",
+        "Remove Offset",
+        "Poke Value"
+      ],
+      "trigger": "add or edit a watch"
+    }
+  ],
+  "source_catalog": {
+    "main_window_menus": {
+      "source": "MainWindow.cpp:604-735",
+      "menu_headers": [
+        "File",
+        "Settings",
+        "Movie",
+        "Tools",
+        "Slow Motion",
+        "Fast-forward mode",
+        "Save State",
+        "Load State",
+        "Load Branch",
+        "Input"
+      ],
+      "additional_launch_actions": [
+        {
+          "label": "Launch with GDB",
+          "source": "MainWindow.cpp:273,292-294,812-814",
+          "trigger": "launch executable with GDB"
+        },
+        {
+          "label": "Launch with LLDB",
+          "source": "MainWindow.cpp:274,292-294,812-814",
+          "trigger": "launch executable with LLDB"
+        },
+        {
+          "label": "Launch with strace",
+          "source": "MainWindow.cpp:275,292-294,812-814",
+          "trigger": "launch executable with strace"
+        },
+        {
+          "label": "Attach with GDB",
+          "source": "MainWindow.cpp:855-857",
+          "trigger": "attach GDB to running session"
+        },
+        {
+          "label": "Attach with LLDB",
+          "source": "MainWindow.cpp:855-857",
+          "trigger": "attach LLDB to running session"
+        },
+        {
+          "label": "Attach with strace",
+          "source": "MainWindow.cpp:855-857",
+          "trigger": "attach strace to running session"
+        }
+      ],
+      "notes": "During an active session launch menu labels change to Attach with ...; launch button also has popup menu. Time Trace and Busy loop detection menu action source is commented out at MainWindow.cpp:710-717 and is not an active menu item."
+    },
+    "settings_tabs": {
+      "registration": "settings/SettingsWindow.cpp:49-56; order Runtime, Movie, Input, Audio, Video, Debug, Game-specific, Paths",
+      "close": "settings/SettingsWindow.cpp:67-69; Close (Qt standard caption) invokes save",
+      "runtime": {
+        "source": "settings/RuntimePane.cpp:46-208",
+        "fields": [
+          "General",
+          "Force locale: English; Japanese; Korean; Chinese, Simplified; Chinese, Traditional; Spanish; German; French; Italian; Native",
+          "CPU cores:",
+          "Prevent writing to disk",
+          "Virtual Steam client",
+          "Allow downloading missing libraries",
+          "Savestates",
+          "Incremental savestates",
+          "Compressed savestates",
+          "Skip unmapped pages",
+          "Fork to save states",
+          "Timing",
+          "Time tracking: time(); gettimeofday(); clock(); clock_gettime() realtime; clock_gettime() monotonic; SDL_GetTicks(); SDL_GetPerformanceCounter(); GetTickCount(); GetTickCount64(); QueryPerformanceCounter()",
+          "Wait timeout: Native waits; Infinite waits; Full infinite waits; Finite waits; Full waits; No waits",
+          "Sleep handling: Never advance time; Advance time on main thread; Always advance time",
+          "Asynchronous events: jsdev; evdev; XEvents at frame beginning; XEvents at frame end; SDL events at frame beginning; SDL events at frame end"
+        ],
+        "trigger": "control activation/value change invokes saveConfig immediately"
+      },
+      "movie": {
+        "source": "settings/MoviePane.cpp:42-89",
+        "fields": [
+          "Autosave",
+          "Minimum delay between autosaves (sec):",
+          "Minimum advanced frames between autosaves:",
+          "Maximum autosave count:",
+          "General",
+          "On Movie End: Keep Reading; Switch to Writing"
+        ],
+        "trigger": "autosave toggle/numeric values and movie-end selection saveConfig immediately"
+      },
+      "input": {
+        "source": "settings/InputPane.cpp:42-82",
+        "fields": [
+          "Mouse",
+          "Mouse support",
+          "Warp mouse to center",
+          "Prevent mouse warping",
+          "Joystick",
+          "Joystick support: None; 1; 2; 3; 4"
+        ],
+        "trigger": "toggles/selection saveConfig immediately"
+      },
+      "audio": {
+        "source": "settings/AudioPane.cpp:45-132",
+        "fields": [
+          "Audio Format",
+          "Sample rate: 8000 Hz; 11025 Hz; 12000 Hz; 16000 Hz; 22050 Hz; 24000 Hz; 32000 Hz; 44100 Hz; 48000 Hz; Auto",
+          "Bit depth: 8 bit; 16 bit; 32 bit; Auto",
+          "Channels: Mono; Stereo; Auto",
+          "Audio Control: Mute; Disable; Prefer OpenAL Soft",
+          "Audio Gain: slider and spinbox, no static label"
+        ],
+        "trigger": "format/control/gain changes saveConfig; slider and spinbox synchronize"
+      },
+      "video": {
+        "source": "settings/VideoPane.cpp:45-143",
+        "fields": [
+          "Screen resolution: Native; Common; Custom",
+          "640x480 (4:3); 800x600 (4:3); 1024x768 (4:3); 1280x720 (16:9); 1280x800 (16:10); 1400x1050 (4:3); 1440x900 (16:10); 1600x900 (16:9); 1680x1050 (16:10); 1920x1080 (16:9); 1920x1200 (16:10); 2560x1440 (16:9); 3840x2160 (16:9)",
+          "custom width/height spinboxes (no static label)",
+          "On-screen display: Main Menu; OSD on video encode",
+          "Rendering: Force software rendering; Normal; Fast; Fastest"
+        ],
+        "enabled_condition": "common resolution choice active in Common mode; width/height active in Custom mode",
+        "trigger": "mode/resolution/toggle/quality changes saveConfig"
+      },
+      "debug": {
+        "source": "settings/DebugPane.cpp:48-218",
+        "fields": [
+          "General: Uncontrolled time; Native events; Keep main first thread; Native file IO; Native internet",
+          "Debugger: Raise SIGINT upon game launch:; Strace traced events (-e):",
+          "Logging: Disabled logging; Log to console; Log to file",
+          "Level: Fatal; Error; Warn; Info; Debug; Trace; Stack",
+          "Print: All; Default; Main Thread; TODO; AV Dumping; Checkpoint; Events; File IO; Hacks; Hook; Joystick; Keyboard; Locale; Mouse; OpenGL/Vulkan; Random; SDL; Signals; Sleep; Socket; Sound; Steam; System; Time Get; Time Set; Timers; Threads; Wait; Windows; Wine"
+        ],
+        "trigger": "controls saveConfig on change"
+      },
+      "game-specific": {
+        "source": "settings/GameSpecificPane.cpp:40-86",
+        "fields": [
+          "Timing settings: Celeste; Arma Cold War Assault",
+          "Sync settings: Celeste; The Witness; Unity Jobs; Unity Loads; Unity Reads; Unity Video"
+        ],
+        "trigger": "each checkbox saves config on change"
+      },
+      "paths": {
+        "source": "settings/PathPane.cpp:46-150",
+        "fields": [
+          "General",
+          "Data path:",
+          "Backup movie path:",
+          "Savestates path:",
+          "Browse... (each path)",
+          "Open Dir... (each path)"
+        ],
+        "trigger": "editing saves config; browse opens directory chooser; Open Dir opens the associated directory"
+      }
+    },
+    "input_editor": {
+      "source": "InputEditorWindow.cpp:41-268; InputEditorView.cpp:91-235; MarkerView.cpp:61-68",
+      "strings": [
+        "Inputs",
+        "Frames",
+        "Panels",
+        "Options",
+        "Markers",
+        "Change Log",
+        "Add boolean input column",
+        "Add analog input column",
+        "Disable autoscrolling",
+        "Rewind seeks to current frame",
+        "Disable fastforward during rewind",
+        "Autopause on markers",
+        "Move markers on frame addition or removal",
+        "No frame selected",
+        "1 frame selected",
+        "%1 frames selected",
+        "Loading savestate",
+        "Seeking to frame %1",
+        "Frame"
+      ],
+      "column_context": [
+        "Rename label",
+        "Clear input column",
+        "Remove input column",
+        "Multiple values by factor",
+        "Lock input column",
+        "Auto-hold",
+        "Auto-fire"
+      ],
+      "frame_context": [
+        "Edit frame events",
+        "Insert",
+        "Insert # frames",
+        "Add marker/Edit marker",
+        "Remove marker/Remove markers",
+        "Duplicate",
+        "Delete",
+        "Truncate",
+        "Clear",
+        "Copy",
+        "Cut",
+        "Paste",
+        "Paste Insert",
+        "Undo",
+        "Redo"
+      ],
+      "marker_context": [
+        "Seek To",
+        "Scroll To",
+        "Remove"
+      ],
+      "conditional_labels": "marker actions depend on marker presence/count; input-event action label changes to Duplicate Inputs for multiple selected events"
+    },
+    "child_dialogs_prompts_and_choosers": [
+      {
+        "source": "MainWindow.cpp:480-495",
+        "title": "Unsaved Work",
+        "message": "You have unsaved work. Would you like to save it?",
+        "choices": [
+          "Cancel",
+          "Discard",
+          "Save"
+        ],
+        "default": "Save",
+        "when": "close/exit while work unsaved"
+      },
+      {
+        "source": "ErrorChecking.cpp:94-95",
+        "title": "Movie overwrite",
+        "message": "The movie file %1 does exist. Do you want to overwrite it?",
+        "choices": [
+          "OK",
+          "Cancel"
+        ],
+        "when": "movie file already exists"
+      },
+      {
+        "source": "MainWindow.cpp:1470-1471",
+        "title": "File overwrite",
+        "message": "The encode file %1 does exist. Do you want to overwrite it?",
+        "choices": [
+          "OK",
+          "Cancel"
+        ],
+        "when": "encode output exists"
+      },
+      {
+        "source": "MainWindow.cpp:1313-1316",
+        "title": "Libraries download",
+        "message": "Some games require old libraries unavailable in recent systems, and libTAS can download them for you, if you allow it (this can be changed at any time in the settings).",
+        "choices": [
+          "Yes",
+          "No"
+        ],
+        "when": "library download permission prompt"
+      },
+      {
+        "source": "ExecutableWindow.cpp:188-189",
+        "title": "Invalid environment variable",
+        "message": "Row %1 has an invalid variable name. Use [A-Za-z_][A-Za-z0-9_]*.",
+        "when": "options accepted with invalid variable name"
+      },
+      {
+        "source": "ExecutableWindow.cpp:209-227",
+        "titles": [
+          "Choose a working directory",
+          "Choose an library directory",
+          "Choose a proton directory"
+        ],
+        "kind": "directory chooser"
+      },
+      {
+        "source": "MainWindow.cpp:1239",
+        "title": "Game path",
+        "kind": "open file chooser"
+      },
+      {
+        "source": "MainWindow.cpp:1346,1375",
+        "title": "Choose a movie file",
+        "filter": "libTAS movie files (*.ltm)",
+        "kind": "movie chooser"
+      },
+      {
+        "source": "EncodeWindow.cpp:327",
+        "title": "Choose an encode filename",
+        "kind": "save file chooser"
+      },
+      {
+        "source": "MainWindow.cpp:1496",
+        "title": "Choose a screenshot file",
+        "kind": "save file chooser"
+      },
+      {
+        "source": "RamWatchWindow.cpp:145,164",
+        "title": "Choose a watch file",
+        "filter": "watch files (*.wch)",
+        "kind": "open/save file chooser"
+      },
+      {
+        "source": "PointerScanWindow.cpp:199,215",
+        "titles": [
+          "Save pointermap",
+          "Open pointermap"
+        ],
+        "filter": "pointermap files (*.pm)",
+        "kind": "save/open file chooser"
+      },
+      {
+        "source": "LuaConsoleWindow.cpp:102",
+        "title": "Lua script",
+        "kind": "open file chooser"
+      },
+      {
+        "source": "MainWindow.cpp:1387-1388",
+        "title": "Pause Movie",
+        "message": "Pause movie at the indicated frame. Fill zero to disable. Fill a negative value to pause at a number of frames before the end of the movie.",
+        "kind": "integer prompt"
+      },
+      {
+        "source": "InputEditorView.cpp:644-645",
+        "title": "Rename label",
+        "message": "New label for input %1 is: ",
+        "kind": "text prompt"
+      },
+      {
+        "source": "InputEditorView.cpp:712",
+        "title": "Multiply values by a factor",
+        "message": "Factor: ",
+        "kind": "double prompt; default 1.0, range 0-100, 4 decimals"
+      },
+      {
+        "source": "InputEditorView.cpp:775-780",
+        "titles": [
+          "Add marker",
+          "Edit marker"
+        ],
+        "kind": "text prompt"
+      },
+      {
+        "source": "InputEditorView.cpp:860",
+        "title": "Insert frames",
+        "message": "Number of frames to insert: ",
+        "kind": "integer prompt; default 1, range 0-100000"
+      },
+      {
+        "source": "InputEditorView.cpp:701",
+        "title": "Column not removed",
+        "message": "Column could not be removed, because the input is present in past frames."
+      },
+      {
+        "source": "InputEditorView.cpp:959-967",
+        "message": "Really truncate the TAS?",
+        "choices": [
+          "No",
+          "Yes"
+        ],
+        "default": "Yes"
+      },
+      {
+        "source": "InputEventWindow.cpp:36,92",
+        "titles": [
+          "Edit Frame Events",
+          "Edit Frame %1 Events"
+        ],
+        "buttons": [
+          "Save",
+          "Cancel",
+          "New Input",
+          "Duplicate Inputs",
+          "Remove Input",
+          "Clear Inputs"
+        ]
+      },
+      {
+        "source": "KeyPressedDialog.cpp:31-36",
+        "message": "Press a key"
+      },
+      {
+        "source": "PointerScanWindow.cpp:162,224; RamSearchWindow.cpp:456",
+        "messages": [
+          "You must select an address to add a watch",
+          "Could not open pointermap file"
+        ]
+      },
+      {
+        "source": "RamWatchEditWindow.cpp:280-294; RamWatchModel.cpp:115-124",
+        "messages": [
+          "Poking failed because address is outside the game's accessible address space.",
+          "Poking failed because we don't have permission to write at the game address.",
+          "Poking failed because the game does not appear to be running.",
+          "Poking failed.",
+          "Poking succeeded."
+        ]
+      },
+      {
+        "source": "ErrorChecking.cpp:53-214",
+        "messages": [
+          "Game path %1 was not found",
+          "Movie path %1 was not found",
+          "The movie path %1 is not an absolute path",
+          "The directory of the moviefile %1 cannot be accessed",
+          "You don't have permission to create moviefile %1",
+          "libtas.so library at %1 was not found. Make sure that the libtas.so file is in the same directory as the libTAS executable",
+          "Could not determine arch of file %1",
+          "Game %1 is not executable by the user, could not add the executable flag",
+          "Trying to launch a 32-bit game with a 64-bit build of libTAS, but no libtas32.so library could be found at %1. Make sure that libTAS was built with dual-arch support and that the libtas32.so file is in the same directory as the libTAS executable",
+          "Trying to execute a Windows executable, but %1 cannot be found",
+          "libtas.so library was compiled for a %1-bit arch but %2 has a %3-bit arch"
+        ]
+      },
+      {
+        "source": "MainWindow.cpp:1530-1531,1559",
+        "messages": [
+          "alert text supplied dynamically; Yes/No prompt",
+          "warning text supplied dynamically; Warning prompt"
+        ]
+      }
+    ],
+    "remaining_surface_strings": {
+      "encode": "Encode file path - you must specify a valid file extension (.mkv, .mp4, etc.); H.264; H.265; FFmpeg video codec #1; Ut video codec; raw video; AAC (Advanced Audio Coding); Vorbis; FLAC; PCM signed 16-bit little-endian; Nearest Neighbor; Bilinear; Bicubic; Encode codec settings; Video codec:; Video bitrate (kbps):; Audio codec:; Audio bitrate (kbps):; ffmpeg options:; Custom framerate; Video framerate:; Custom resolution; Video width:; Video height:; Video filter:; Save as default; Browse...; OK; Cancel",
+      "movie-settings": "Metadata; Author:; Inputs; Mouse support:; Joystick support:; Time; Framerate numerator:; Framerate denominator:; Auto-restart:; Initial elapsed time seconds:; Initial elapsed time nanoseconds:; Initial system time seconds:; Initial system time nanoseconds:; Time tracking; time:; gettimeofday:; clock:; clock_gettime_real:; clock_gettime_monotonic:; sdl_getticks:; sdl_getperformancecounter:; GetTickCount:; GetTickCount64:; QueryPerformanceCounter:",
+      "game-information": "Video support:; Audio support:; Keyboard support:; Mouse support:; Joystick support:; unknown; yes (SDL 1); yes (SDL 2); yes (SDL 3); yes (OpenAL); yes (PulseAudio); yes (ALSA); yes (xcb); default (xevents); yes (jsdev)",
+      "input-mapping": "Hotkeys; Common keys; Misc keys; Flags; Mouse; Controllers; Assign; Default; Disable",
+      "controller-inputs": "Left Stick; Right Stick; Triggers; Left Trigger; Right Trigger; Buttons",
+      "ram-search": "New; Search; Force Stop; Add Watch; Hex View; Included Memory Flags; Start:; Stop:; Compare To; Comparison Operator; Format; Type:; Display:; Alignment:; decimal; hexadecimal; default; 1; 2; 4; The search was interupted by the user; The search results could not be written to disk; The previous search results could not be read correctly; There was an error in the search process; %1 addresses; %1 addresses (results are not shown above %2)",
+      "ram-watch": "Add Watch; Edit Watch; Remove Watch; Hex View; Scan Pointer; Save Watches; Load Watches",
+      "ram-watch-edit": "Address:; Value:; Label:; Type:; Display:; Pointer:; Frozen:; Decimal; Hexadecimal; Offset:; Base Address:; Add Offset; Remove Offset; Poke Value; Save; Cancel",
+      "pointer-scan": "Address:; Max level:; Max offset:; Search; Add Watch; Save Scan; Intersect with other Scan; %1 results",
+      "hex-view": "%1-%2 %3; byte: %1, unsigned byte: %2; short: %1, unsigned short: %2; int: %1, unsigned int: %2, float: %3; long: %1, unsigned long: %2, double: %3",
+      "lua-console": "Script; Add script file; Remove script file; Clear all script files; Clear output window",
+      "time-trace": "Pick Hash; Clear Hash; Start Trace; Stop Trace; Clear Trace; time(); gettimeofday(); clock(); clock_gettime() realtime; clock_gettime() monotonic; SDL_GetTicks(); SDL_GetPerformanceCounter(); GetTickCount(); GetTickCount64(); QueryPerformanceCounter(); Unknown",
+      "main-window": "Recent Game Paths; Recent Movie Files; Starting…; Connecting…; Start a game to display its window here.; Frame Advance",
+      "models": "InputChangeLogModel: Action, --- start ---; MarkerModel: Frame; InputEditorModel: Frame; input descriptions and analog/controller labels are runtime-provided."
+    },
+    "window_manager": {
+      "source": "WindowManager.cpp:61-206,213-327",
+      "notes": "Lazily constructs 14 top-level windows including Settings; Settings contains 8 registered panes. Binds controller and GameInfo signals at 102-121 and Input Editor save signal at 162-163. Time Trace has WindowManager show entry, but Tools action is commented out at MainWindow.cpp:717."
+    },
+    "tooltip_help": {
+      "source_root": "src/program/ui",
+      "literal_text_sources": [
+        {
+          "source": "MainWindow.cpp:644",
+          "target": "Don't enforce movie settings",
+          "kind": "QAction::setToolTip",
+          "text": "When checked, settings stored inside the movie metadata won't be enforced (e.g. initial time, mouse/controller support, framerate...). You can then save your movie with the new settings."
+        },
+        {
+          "source": "MainWindow.cpp:659",
+          "target": "Auto-restart game",
+          "kind": "QAction::setToolTip",
+          "text": "When checked, the game will automatically restart if closed, except when using the Stop button"
+        },
+        {
+          "source": "settings/AudioPane.cpp:137",
+          "target": "Mute",
+          "kind": "ToolTipCheckBox title",
+          "text": "Mute Audio"
+        },
+        {
+          "source": "settings/AudioPane.cpp:138-141",
+          "target": "Mute",
+          "kind": "ToolTipCheckBox description",
+          "text": "When checked, audio will be not be heard, but it will still be present in encodes.<br><br>Unmuted audio can disrupt savestating by creating an extra thread.<br><br><em>Unless you need to hear audio while TASing, leave this checked</em>"
+        },
+        {
+          "source": "settings/AudioPane.cpp:143",
+          "target": "Disable",
+          "kind": "ToolTipCheckBox title",
+          "text": "Disable Audio"
+        },
+        {
+          "source": "settings/AudioPane.cpp:144-146",
+          "target": "Disable",
+          "kind": "ToolTipCheckBox description",
+          "text": "When checked, tries to disable audio by reporting no audio device, or by failing to initialize the audio driver. Not all games accept to not have any audio device, so this can crash the game.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/AudioPane.cpp:148",
+          "target": "Prefer OpenAL Soft",
+          "kind": "ToolTipCheckBox title",
+          "text": "Prefer OpenAL Soft"
+        },
+        {
+          "source": "settings/AudioPane.cpp:149-153",
+          "target": "Prefer OpenAL Soft",
+          "kind": "ToolTipCheckBox description",
+          "text": "When checked, tries to use OpenAL Soft instead of libTAS' own OpenAL implementation. This can fix certain games which rely on special effects libTAS does not yet support, but has a higher risk of causing softlocks, especially with older OpenAL Soft versions. This setting does nothing if the game does not use OpenAL.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/DebugPane.cpp:224",
+          "target": "Uncontrolled time",
+          "kind": "ToolTipCheckBox description",
+          "text": "Let the game access to the real system time, only for debugging purpose"
+        },
+        {
+          "source": "settings/DebugPane.cpp:226",
+          "target": "Native events",
+          "kind": "ToolTipCheckBox description",
+          "text": "Let the game access to the real system events, only for debugging purpose"
+        },
+        {
+          "source": "settings/DebugPane.cpp:228-232",
+          "target": "Keep main first thread",
+          "kind": "ToolTipCheckBox description",
+          "text": "Keep the first thread as the main thread. The main thread has a special role in libTAS: only this thread can advance time when it sleeps, or when it queries time with time-tracking enabled. Main thread is always defined as the thread that draws on the game window.<br><br>Some games handle time in the first thread, and creates another thread for rendering, so in this specific case, enabling this option may fix game softlocks."
+        },
+        {
+          "source": "settings/DebugPane.cpp:234-236",
+          "target": "Native file IO",
+          "kind": "ToolTipCheckBox description",
+          "text": "Let the game access to the real filesystem, only for debugging purpose. This is different from unchecking 'Prevent writing to disk', as it will allow games to access to device files, such as reading joystick events, or the hardware random generator."
+        },
+        {
+          "source": "settings/DebugPane.cpp:238",
+          "target": "Native internet",
+          "kind": "ToolTipCheckBox description",
+          "text": "Let the game access the internet, only for debugging purpose."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:91-92",
+          "target": "Celeste (Timing settings)",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Celeste Timing",
+          "text": "Fake advance the timer on <code>sched_yield()</code> calls so that the game does not softlock."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:94-95",
+          "target": "Arma Cold War Assault (Timing settings)",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Arma Cold War Assault Timing",
+          "text": "Set the thread named \"G.Main\" as the main thread. This prevents a softlock as long as clock_gettime() monotonic time tracking is enabled."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:97-98",
+          "target": "Celeste (Sync settings)",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Celeste Sync",
+          "text": "Pause the main thread, waiting for threads with specific names to finish processing. Thanks to that, loading times are deterministic."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:100-101",
+          "target": "The Witness",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "The Witness Sync",
+          "text": "Sync main thread with rendering thread, by hooking specific wined3d functions."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:103-104",
+          "target": "Unity Jobs",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Unity Jobs Sync",
+          "text": "When a job is scheduled, it waits for the job to be finished. Also, when multiple jobs are scheduled at the same time (e.g. with a parallel for), then it schedules and waits for each job one at a time."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:106-107",
+          "target": "Unity Loads",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Unity Loads Sync",
+          "text": "When a preload operation is added to the queue it waits for the operation to be processed by the Preload thread."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:109-110",
+          "target": "Unity Reads",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Unity Reads Sync",
+          "text": "When an async read is performed, it tries to perform the read synchronously. Either by doing the read itself, or by scheduling and waiting for the read to be finished."
+        },
+        {
+          "source": "settings/GameSpecificPane.cpp:112-115",
+          "target": "Unity Video",
+          "kind": "ToolTipCheckBox title/description",
+          "title": "Unity Video Sync",
+          "text": "When a video is played, it waits for the video to be prepared before continuing. This is useful for games that use videos to display cutscenes, as it prevents the game from continuing while the video is still decoding."
+        },
+        {
+          "source": "settings/InputPane.cpp:87",
+          "target": "Mouse support",
+          "kind": "ToolTipCheckBox description",
+          "text": "Enable mouse inputs. If unchecked, it will report a fixed mouse cursor at (0,0) coordinates."
+        },
+        {
+          "source": "settings/InputPane.cpp:89-90",
+          "target": "Warp mouse to center",
+          "kind": "ToolTipCheckBox description",
+          "text": "Warp mouse to the center of the game window on each frame. This is useful in combination with relative mode, to ease mouse inputs."
+        },
+        {
+          "source": "settings/InputPane.cpp:91",
+          "target": "Prevent mouse warping",
+          "kind": "ToolTipCheckBox description",
+          "text": "Prevents games from warping the mouse cursor."
+        },
+        {
+          "source": "settings/MoviePane.cpp:94",
+          "target": "On Movie End",
+          "kind": "ToolTipComboBox title",
+          "text": "On Movie End"
+        },
+        {
+          "source": "settings/MoviePane.cpp:95-99",
+          "target": "On Movie End",
+          "kind": "ToolTipComboBox description",
+          "text": "Indicate what to do after a reaching the end of a movie in playback mode:<br><br><b>Keep Reading:</b> Stay in playback mode, and send blank inputs on each frame.A blank input is defined as all bool inputs set to false, all value inputs set to 0.<br><br><b>Switch to Writing:</b> Switch to writing mode."
+        },
+        {
+          "source": "settings/RuntimePane.cpp:214",
+          "target": "Force locale",
+          "kind": "ToolTipComboBox title",
+          "text": "Force Locale"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:215-216",
+          "target": "Force locale",
+          "kind": "ToolTipComboBox description",
+          "text": "When set to anything except 'Native', libTAS will report to the game as if the system's locale is of the given country."
+        },
+        {
+          "source": "settings/RuntimePane.cpp:218",
+          "target": "CPU cores",
+          "kind": "ToolTipSpinBox title",
+          "text": "CPU Cores"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:219",
+          "target": "CPU cores",
+          "kind": "ToolTipSpinBox description",
+          "text": "Set how many CPU cores the game is seeing. 0 for native."
+        },
+        {
+          "source": "settings/RuntimePane.cpp:221-222",
+          "target": "Prevent writing to disk",
+          "kind": "ToolTipCheckBox description",
+          "text": "Prevent the game from writing files on disk, but write in memory instead. May cause issues in some games."
+        },
+        {
+          "source": "settings/RuntimePane.cpp:224-226",
+          "target": "Virtual Steam client",
+          "kind": "ToolTipCheckBox description",
+          "text": "Implement a dummy Steam client, to be able to launch Steam games that require a connection to the Steam server. Almost none of the actual Steam features are implemented in this dummy client."
+        },
+        {
+          "source": "settings/RuntimePane.cpp:228-231",
+          "target": "Allow downloading missing libraries",
+          "kind": "ToolTipCheckBox description",
+          "text": "Some games may need some old libraries that are unavailable on newer distributions (e.g. for GameMaker Studio). If checked, libTAS will detect the missing libraries, download the registered ones and load them when running the game"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:233-238",
+          "target": "Incremental savestates",
+          "kind": "ToolTipCheckBox description",
+          "text": "Optimize savestate size by only storing the memory pages that have been modified, at the cost of slightly more processing. This requires running on a native Linux installation (won't work on WSL2).<br><br>This is useful on games that eat a lot of memory, but is still a bit experimental and won't work for everyone.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:240-244",
+          "target": "Compressed savestates",
+          "kind": "ToolTipCheckBox description",
+          "text": "Compress savestates on-the-fly using a fast compression routine (lz4). In addition to saving space, it can even lower the state saving time when the original state is very big. For some reasons, it fails to work for some people with a 'stack smashing' error <code>:(</code><br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:246-248",
+          "target": "Skip unmapped pages",
+          "kind": "ToolTipCheckBox description",
+          "text": "Skip unmapped memory for shorter savestates, but some games crash when checking this.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:250-253",
+          "target": "Fork to save states",
+          "kind": "ToolTipCheckBox description",
+          "text": "Fork the game process when saving a state, so that the forked process is doing the saving, and you can resume the game almost instantly without altering the state that is being saved, thanks to Linux copy-on-write magic. Useful for games that take a long time to save.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:255-260",
+          "target": "Time tracking",
+          "kind": "ToolTipGroupBox description",
+          "text": "By checking a specific function, time will advance a bit when too many calls of that function have been made from the main thread. This prevents softlocks when a game wait in a loop for time to advance.<br><br>To determine which one to check, run the game first with all unchecked, and look at the terminal, which should prompt in case of softlock if a specific function is needed.<br><br>This can cause desyncs, so only check one if needed.<br><br><em>If unsure, leave all unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:262",
+          "target": "Wait timeout",
+          "kind": "ToolTipComboBox title",
+          "text": "Wait timeout"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:263-273",
+          "target": "Wait timeout",
+          "kind": "ToolTipComboBox description",
+          "text": "Set how to behave when the game is calling one of the 'wait' functions with a timeout (such as <code>pthread_cond_timedwait()</code>). This only applies when called from the main thread, other threads never advance time.<br><br><b>Native waits:</b> Don't modify wait calls<br><br><b>Infinite waits:</b> Waits have infinite timeout. Sync-proof, but may softlock<br><br><b>Full infinite waits:</b> Advance time for the full timeout and wait infinitely. Sync-proof, but may still softlock and may advance time too much resulting in incorrect frame boundaries<br><br><b>Finite waits:</b> Try to wait, and advance time if we get a timeout. Prevent softlocks but not perfectly sync-proof<br><br><b>Full waits:</b> Advance time and try to wait<br><br><b>No waits:</b> Wait with zero timeout<br><br><em>If unsure, leave this to 'Native waits'</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:275",
+          "target": "Sleep handling",
+          "kind": "ToolTipComboBox title",
+          "text": "Sleep handling"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:276-284",
+          "target": "Sleep handling",
+          "kind": "ToolTipComboBox description",
+          "text": "This controls if and how does libTAS advance time when a sleep function is called (such as <code>usleep()</code>):<br><br><b>Never advance time:</b> Never advance time when a sleep function is called. It can prevent desyncs, but can cause softlocks in some games<br><br><b>Advance time on main thread:</b> Only advance time when a sleep function is called on main thread. This can cause desyncs for games where the main thread waits for another thread to finish by sleeping.<br><br><b>Always advance time:</b> Always advance time when a sleep function is called from any thread. This will likely cause desyncs and odd behaviour, but can prevent softlocks in some games.<br><br><em>If unsure, leave this to 'Advance time on main thread'</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:286",
+          "target": "Sync jsdev events",
+          "kind": "ToolTipCheckBox title",
+          "text": "Sync jsdev events"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:287-290",
+          "target": "Sync jsdev events",
+          "kind": "ToolTipCheckBox description",
+          "text": "When enabled, it will wait before the beginning of each frame that all pending jsdev (joystick) events are processed. This is useful when jsdev events are processed in a separate thread, to make input handling deterministic.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:292",
+          "target": "Sync evdev events",
+          "kind": "ToolTipCheckBox title",
+          "text": "Sync evdev events"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:293-296",
+          "target": "Sync evdev events",
+          "kind": "ToolTipCheckBox description",
+          "text": "When enabled, it will wait before the beginning of each frame that all pending evdev (joystick) events are processed. This is useful when evdev events are processed in a separate thread, to make input handling deterministic.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:298",
+          "target": "Sync XEvents at frame beginning",
+          "kind": "ToolTipCheckBox title",
+          "text": "Sync XEvents at frame beginning"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:299-302",
+          "target": "Sync XEvents at frame beginning",
+          "kind": "ToolTipCheckBox description",
+          "text": "When enabled, it will wait before the beginning of each frame that all pending XEvents events are processed. This is useful when XEvents are processed in a separate thread, to make input handling deterministic.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:304",
+          "target": "Sync XEvents at frame end",
+          "kind": "ToolTipCheckBox title",
+          "text": "Sync XEvents at frame end"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:305-308",
+          "target": "Sync XEvents at frame end",
+          "kind": "ToolTipCheckBox description",
+          "text": "When enabled, it will wait at the end of each frame that all pending XEvents events are processed. This is useful when XEvents are processed in a separate thread, to make input handling deterministic.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:310",
+          "target": "Sync SDL events at frame beginning",
+          "kind": "ToolTipCheckBox title",
+          "text": "Sync SDL events at frame beginning"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:311-314",
+          "target": "Sync SDL events at frame beginning",
+          "kind": "ToolTipCheckBox description",
+          "text": "When enabled, it will wait before the beginning of each frame that all pending SDL events are processed. This is useful when SDL are processed in a separate thread, to make input handling deterministic.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:316",
+          "target": "Sync SDL events at frame end",
+          "kind": "ToolTipCheckBox title",
+          "text": "Sync SDL events at frame end"
+        },
+        {
+          "source": "settings/RuntimePane.cpp:317-320",
+          "target": "Sync SDL events at frame end",
+          "kind": "ToolTipCheckBox description",
+          "text": "When enabled, it will wait at the end of each frame that all pending SDL events are processed. This is useful when SDL are processed in a separate thread, to make input handling deterministic.<br><br><em>If unsure, leave this unchecked</em>"
+        },
+        {
+          "source": "settings/VideoPane.cpp:148-151",
+          "target": "Force software rendering",
+          "kind": "ToolTipCheckBox description",
+          "text": "Enforce the use of Mesa's OpenGL/Vulkan software driver, which is necessary for savestates to work correctly. You will need to already be using a Mesa for rendering, and you should get a warning popup window and game startup if it is not the case.<br><br><em>If unsure, leave this checked</em>"
+        },
+        {
+          "source": "settings/VideoPane.cpp:153",
+          "target": "OpenGL rendering quality",
+          "kind": "ToolTipComboBox title",
+          "text": "OpenGL rendering quality"
+        },
+        {
+          "source": "settings/VideoPane.cpp:154-155",
+          "target": "OpenGL rendering quality",
+          "kind": "ToolTipComboBox description",
+          "text": "Select how aggressively libTAS should optimize OpenGL rendering for software driver. Fast and Fastest modes disable expensive shader, texture, and post-processing operations to improve savestate compatibility and performance while still preserving TAS timing behavior."
+        },
+        {
+          "source": "settings/PathPane.cpp",
+          "target": "Data path; Backup movie path; Savestates path",
+          "kind": "QLineEdit/QPushButton setToolTip",
+          "text": "No explicit tooltips found in PathPane.cpp; this record identifies the pane checked by the complete setToolTip scan."
+        }
+      ],
+      "construction": {
+        "source": "settings/tooltip/ToolTipWidget.h:20-22,39-46",
+        "description": "Wrapper stores title and description and displays them through BalloonTip after a hover timer; wrapper title defaults to its control label when constructor receives a label."
+      },
+      "wrappers": [
+        {
+          "source": "settings/tooltip/ToolTipCheckBox.cpp:9-12",
+          "type": "ToolTipCheckBox"
+        },
+        {
+          "source": "settings/tooltip/ToolTipComboBox.h",
+          "type": "ToolTipComboBox"
+        },
+        {
+          "source": "settings/tooltip/ToolTipGroupBox.cpp:7-10",
+          "type": "ToolTipGroupBox"
+        },
+        {
+          "source": "settings/tooltip/ToolTipRadioButton.cpp:9-12",
+          "type": "ToolTipRadioButton"
+        },
+        {
+          "source": "settings/tooltip/ToolTipSlider.cpp:7-10",
+          "type": "ToolTipSlider"
+        },
+        {
+          "source": "settings/tooltip/ToolTipSpinBox.h",
+          "type": "ToolTipSpinBox"
+        }
+      ],
+      "dynamic": {
+        "source": "InputEditorView.cpp:451-522",
+        "expression": "BalloonTip::showBalloon(\"\", QString(inputEditorModel->getMarkerText(markerRow).c_str()), ...)",
+        "value": "Marker text from InputEditorModel; runtime/model-provided and not a finite literal inventory."
+      },
+      "platform": {
+        "source": "settings/tooltip/BalloonTip.cpp:37-53,68-97",
+        "description": "BalloonTip renders wrapper title/message; on Apple it delegates to QToolTip and rewrites emphasis tags, otherwise uses custom rich-text balloon. Qt/platform presentation is not a finite source string."
+      },
+      "whats_this": {
+        "source": "src/program/ui",
+        "result": "No setWhatsThis calls found in native UI source."
+      }
+    },
+    "gaps": "Model-provided table headings/values and controller/input descriptors are dynamic, so not exhaustively enumerable as finite literals. Tooltip/help literals and wrapper-based source expressions are catalogued in tooltip_help; marker balloon content is model-generated. Qt-standard button captions and platform chooser chrome are supplied by Qt. Do not claim complete dynamic-string coverage."
+  },
+  "status": "27 surfaces retained; native menu actions, main window text, Settings controls, input-editor context actions, known child prompts/dialogs/file choosers, and source references expanded from pinned source. Tooltip/help source expressions and wrapper-based strings catalogued; dynamic marker text/model content, QML component/translation/action completion, and Qt-provided chrome remain explicit gaps."
+}

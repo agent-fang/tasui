@@ -6,8 +6,8 @@ Rules:
 2. Controls that sit next to each other in a row share the same top and bottom.
 3. No large rectangle keeps a border line or rounded corners.
 4. No QQuickFrame containers remain.
-5. The game preview is exactly 1280x720 (1:1 for a 720p game).
-6. Every control lies inside the window bounds.
+5. The preview fits the main window at its current size.
+6. Controls fit horizontally; vertically scrolling controls can be below the fold.
 
 Exit status 0 when all rules pass.
 """
@@ -55,6 +55,8 @@ def main(path):
     failures = []
     items = [entry for entry in data["items"] if entry.get("visible", True)]
     controls = [entry for entry in items if is_control(entry["class"])]
+    if not any(entry.get("text") == "开始" for entry in items):
+        failures.append("Simplified Chinese translation missing for the Start control")
 
     for entry in controls:
         if abs(entry["h"] - CONTROL_HEIGHT) > TOLERANCE:
@@ -86,21 +88,25 @@ def main(path):
     window_width = data["width"]
     window_height = data["height"]
 
-    previews = [
-        entry for entry in items
-        if entry["class"] == "QQuickImage"
-        and abs(entry["w"] - 1280.0) <= TOLERANCE
-        and abs(entry["h"] - 720.0) <= TOLERANCE
-    ]
-    if not previews:
-        failures.append("game preview is not 1280x720")
+    game_views = [entry for entry in items if entry["class"] == "QQuickWindowContainer"]
+    if len(game_views) != 1:
+        failures.append("expected one game preview container")
+    else:
+        view = game_views[0]
+        if not (0 <= view["x"] and view["x"] + view["w"] <= window_width + TOLERANCE
+                and 0 <= view["y"] and view["y"] + view["h"] < window_height):
+            failures.append(f"game preview overlaps surrounding controls or exceeds the window: {view}")
+        if window_width < 786 and (view["x"] > TOLERANCE or view["y"] <= 0):
+            failures.append("narrow window should stack the editor above a full-width preview")
+        if window_width >= 786 and (view["x"] <= 0 or view["y"] > TOLERANCE):
+            failures.append("wide window should place the preview next to the editor")
 
     for entry in controls:
         if (
             entry["x"] < -TOLERANCE
-            or entry["y"] < -TOLERANCE
             or entry["x"] + entry["w"] > window_width + TOLERANCE
-            or entry["y"] + entry["h"] > window_height + TOLERANCE
+            or (not entry.get("inVerticalScroll")
+                and (entry["y"] < -TOLERANCE or entry["y"] + entry["h"] > window_height + TOLERANCE))
         ):
             failures.append(
                 f"control outside window: {norm_class(entry['class'])} at "

@@ -1,0 +1,2285 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TS version="2.1" language="zh_CN" sourcelanguage="en_US">
+    <context>
+        <name>tasui</name>
+        <message>
+            <source>%1 addresses</source>
+            <translation>%1 个地址</translation>
+        </message>
+        <message>
+            <source>%1 addresses (results are not shown above %2)</source>
+            <translation>%1 个地址（超过 %2 的结果不显示）</translation>
+        </message>
+        <message>
+            <source>%1 results</source>
+            <translation>%1 个结果</translation>
+        </message>
+        <message>
+            <source>%1-%2 %3</source>
+            <translation>%1-%2 %3</translation>
+        </message>
+        <message>
+            <source>/</source>
+            <translation>/</translation>
+        </message>
+        <message>
+            <source>1</source>
+            <translation>1</translation>
+        </message>
+        <message>
+            <source>1 frame selected</source>
+            <translation>已选择 1 帧</translation>
+        </message>
+        <message>
+            <source>100% (normal speed)</source>
+            <translation>100%（正常速度）</translation>
+        </message>
+        <message>
+            <source>12%</source>
+            <translation>12%</translation>
+        </message>
+        <message>
+            <source>2</source>
+            <translation>2</translation>
+        </message>
+        <message>
+            <source>25%</source>
+            <translation>25%</translation>
+        </message>
+        <message>
+            <source>3</source>
+            <translation>3</translation>
+        </message>
+        <message>
+            <source>4</source>
+            <translation>4</translation>
+        </message>
+        <message>
+            <source>50%</source>
+            <translation>50%</translation>
+        </message>
+        <message>
+            <source>A</source>
+            <translation>A</translation>
+        </message>
+        <message>
+            <source>AAC (Advanced Audio Coding)</source>
+            <translation>AAC（高级音频编码）</translation>
+        </message>
+        <message>
+            <source>Action</source>
+            <translation>操作</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>添加</translation>
+        </message>
+        <message>
+            <source>Add Offset</source>
+            <translation>添加偏移量</translation>
+        </message>
+        <message>
+            <source>Add Watch</source>
+            <translation>添加监视项</translation>
+        </message>
+        <message>
+            <source>Add analog input column</source>
+            <translation>添加模拟输入列</translation>
+        </message>
+        <message>
+            <source>Add boolean input column</source>
+            <translation>添加布尔输入列</translation>
+        </message>
+        <message>
+            <source>Add marker</source>
+            <translation>添加标记</translation>
+        </message>
+        <message>
+            <source>Add script file</source>
+            <translation>添加脚本文件</translation>
+        </message>
+        <message>
+            <source>Address</source>
+            <translation>地址</translation>
+        </message>
+        <message>
+            <source>Address:</source>
+            <translation>地址：</translation>
+        </message>
+        <message>
+            <source>Advance time on main thread</source>
+            <translation>在主线程推进时间</translation>
+        </message>
+        <message>
+            <source>Alignment:</source>
+            <translation>对齐方式：</translation>
+        </message>
+        <message>
+            <source>Allow downloading missing libraries</source>
+            <translation>允许下载缺失的库</translation>
+        </message>
+        <message>
+            <source>Always advance time</source>
+            <translation>始终推进时间</translation>
+        </message>
+        <message>
+            <source>Analog Inputs</source>
+            <translation>模拟输入</translation>
+        </message>
+        <message>
+            <source>Annotations</source>
+            <translation>注释</translation>
+        </message>
+        <message>
+            <source>Annotations...</source>
+            <translation>注释...</translation>
+        </message>
+        <message>
+            <source>Assign</source>
+            <translation>分配</translation>
+        </message>
+        <message>
+            <source>Asynchronous events</source>
+            <translation>异步事件</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>音频</translation>
+        </message>
+        <message>
+            <source>Audio Control</source>
+            <translation>音频控制</translation>
+        </message>
+        <message>
+            <source>Audio Format</source>
+            <translation>音频格式</translation>
+        </message>
+        <message>
+            <source>Audio Gain</source>
+            <translation>音频增益</translation>
+        </message>
+        <message>
+            <source>Audio bitrate (kbps):</source>
+            <translation>音频比特率（kbps）：</translation>
+        </message>
+        <message>
+            <source>Audio codec:</source>
+            <translation>音频编码器：</translation>
+        </message>
+        <message>
+            <source>Audio support:</source>
+            <translation>音频支持：</translation>
+        </message>
+        <message>
+            <source>Audio...</source>
+            <translation>音频...</translation>
+        </message>
+        <message>
+            <source>Author:</source>
+            <translation>作者：</translation>
+        </message>
+        <message>
+            <source>Authors:</source>
+            <translation>作者：</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>自动</translation>
+        </message>
+        <message>
+            <source>Auto-fire</source>
+            <translation>自动连发</translation>
+        </message>
+        <message>
+            <source>Auto-hold</source>
+            <translation>自动按住</translation>
+        </message>
+        <message>
+            <source>Auto-restart game</source>
+            <translation>自动重启游戏</translation>
+        </message>
+        <message>
+            <source>Auto-restart:</source>
+            <translation>自动重启：</translation>
+        </message>
+        <message>
+            <source>Autopause on markers</source>
+            <translation>遇到标记时自动暂停</translation>
+        </message>
+        <message>
+            <source>Autosave</source>
+            <translation>自动保存</translation>
+        </message>
+        <message>
+            <source>B</source>
+            <translation>B</translation>
+        </message>
+        <message>
+            <source>Back</source>
+            <translation>返回</translation>
+        </message>
+        <message>
+            <source>Base Address</source>
+            <translation>基址</translation>
+        </message>
+        <message>
+            <source>Base Address:</source>
+            <translation>基址：</translation>
+        </message>
+        <message>
+            <source>Bicubic</source>
+            <translation>双三次</translation>
+        </message>
+        <message>
+            <source>Bilinear</source>
+            <translation>双线性</translation>
+        </message>
+        <message>
+            <source>Bit depth:</source>
+            <translation>位深度：</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>浏览...</translation>
+        </message>
+        <message>
+            <source>Buttons</source>
+            <translation>按钮</translation>
+        </message>
+        <message>
+            <source>CPU cores:</source>
+            <translation>CPU 核心数：</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Change Log</source>
+            <translation>更新日志</translation>
+        </message>
+        <message>
+            <source>Choose a Proton path</source>
+            <translation>选择 Proton 路径</translation>
+        </message>
+        <message>
+            <source>Choose a library path</source>
+            <translation>选择库路径</translation>
+        </message>
+        <message>
+            <source>Choose a working directory</source>
+            <translation>选择工作目录</translation>
+        </message>
+        <message>
+            <source>Channels:</source>
+            <translation>声道数：</translation>
+        </message>
+        <message>
+            <source>Chinese, Simplified</source>
+            <translation>简体中文</translation>
+        </message>
+        <message>
+            <source>Chinese, Traditional</source>
+            <translation>繁体中文</translation>
+        </message>
+        <message>
+            <source>Choose a watch file</source>
+            <translation>选择监视文件</translation>
+        </message>
+        <message>
+            <source>Choose an encode filename</source>
+            <translation>选择编码文件名</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>清除</translation>
+        </message>
+        <message>
+            <source>Clear Hash</source>
+            <translation>清除哈希值</translation>
+        </message>
+        <message>
+            <source>Clear Inputs</source>
+            <translation>清除输入</translation>
+        </message>
+        <message>
+            <source>Clear Trace</source>
+            <translation>清除跟踪记录</translation>
+        </message>
+        <message>
+            <source>Clear all script files</source>
+            <translation>清除所有脚本文件</translation>
+        </message>
+        <message>
+            <source>Clear output window</source>
+            <translation>清空输出窗口</translation>
+        </message>
+        <message>
+            <source>Command-line options</source>
+            <translation>命令行选项</translation>
+        </message>
+        <message>
+            <source>Common</source>
+            <translation>常用</translation>
+        </message>
+        <message>
+            <source>Common keys</source>
+            <translation>常用按键</translation>
+        </message>
+        <message>
+            <source>Compare To</source>
+            <translation>比较对象</translation>
+        </message>
+        <message>
+            <source>Comparison Operator</source>
+            <translation>比较运算符</translation>
+        </message>
+        <message>
+            <source>Compressed savestates</source>
+            <translation>压缩存档状态</translation>
+        </message>
+        <message>
+            <source>Configure encode...</source>
+            <translation>配置编码...</translation>
+        </message>
+        <message>
+            <source>Configure mapping...</source>
+            <translation>配置映射...</translation>
+        </message>
+        <message>
+            <source>Controller %1</source>
+            <translation>控制器 %1</translation>
+        </message>
+        <message>
+            <source>Controller inputs</source>
+            <translation>控制器输入</translation>
+        </message>
+        <message>
+            <source>Controllers</source>
+            <translation>控制器</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>复制</translation>
+        </message>
+        <message>
+            <source>Count</source>
+            <translation>数量</translation>
+        </message>
+        <message>
+            <source>Current FPS: %1 / %2</source>
+            <translation>当前 FPS：%1 / %2</translation>
+        </message>
+        <message>
+            <source>Current FPS: - / -</source>
+            <translation>当前 FPS：- / -</translation>
+        </message>
+        <message>
+            <source>Current time: %1m %2s</source>
+            <translation>当前时间：%1 分 %2 秒</translation>
+        </message>
+        <message>
+            <source>Current time: -</source>
+            <translation>当前时间：-</translation>
+        </message>
+        <message>
+            <source>Custom</source>
+            <translation>自定义</translation>
+        </message>
+        <message>
+            <source>Custom framerate</source>
+            <translation>自定义帧率</translation>
+        </message>
+        <message>
+            <source>Custom resolution</source>
+            <translation>自定义分辨率</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>剪切</translation>
+        </message>
+        <message>
+            <source>Debug</source>
+            <translation>调试</translation>
+        </message>
+        <message>
+            <source>Debug...</source>
+            <translation>调试...</translation>
+        </message>
+        <message>
+            <source>Debugger</source>
+            <translation>调试器</translation>
+        </message>
+        <message>
+            <source>Decimal</source>
+            <translation>十进制</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>默认</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <source>Different By</source>
+            <translation>差值</translation>
+        </message>
+        <message>
+            <source>Disable</source>
+            <translation>禁用</translation>
+        </message>
+        <message>
+            <source>Disable autoscrolling</source>
+            <translation>禁用自动滚动</translation>
+        </message>
+        <message>
+            <source>Disable fastforward during rewind</source>
+            <translation>倒带时禁用快进</translation>
+        </message>
+        <message>
+            <source>Disabled logging</source>
+            <translation>禁用日志记录</translation>
+        </message>
+        <message>
+            <source>Display:</source>
+            <translation>显示：</translation>
+        </message>
+        <message>
+            <source>Don't enforce movie settings</source>
+            <translation>不强制应用电影设置</translation>
+        </message>
+        <message>
+            <source>Down</source>
+            <translation>向下</translation>
+        </message>
+        <message>
+            <source>Drag and Drop into input editor to add column</source>
+            <translation>拖放到输入编辑器中以添加列</translation>
+        </message>
+        <message>
+            <source>Duplicate</source>
+            <translation>复制项</translation>
+        </message>
+        <message>
+            <source>Duplicate Inputs</source>
+            <translation>复制输入</translation>
+        </message>
+        <message>
+            <source>Edit Frame %1 Events</source>
+            <translation>编辑第 %1 帧的事件</translation>
+        </message>
+        <message>
+            <source>Edit analog input</source>
+            <translation>编辑模拟输入</translation>
+        </message>
+
+        <message>
+            <source>Edit Watch</source>
+            <translation>编辑监视项</translation>
+        </message>
+        <message>
+            <source>Edit frame events</source>
+            <translation>编辑帧事件</translation>
+        </message>
+        <message>
+            <source>Elapsed time:</source>
+            <translation>已用时间：</translation>
+        </message>
+        <message>
+            <source>Encode codec settings</source>
+            <translation>编码器设置</translation>
+        </message>
+        <message>
+            <source>Encode file path - you must specify a valid file extension (.mkv, .mp4, etc.)</source>
+            <translation>编码文件路径 - 必须指定有效的文件扩展名（.mkv、.mp4 等）</translation>
+        </message>
+        <message>
+            <source>Encoding configuration</source>
+            <translation>编码配置</translation>
+        </message>
+        <message>
+            <source>English</source>
+            <translation>英语</translation>
+        </message>
+        <message>
+            <source>Environment variables (override)</source>
+            <translation>环境变量（覆盖）</translation>
+        </message>
+        <message>
+            <source>Equal To</source>
+            <translation>等于</translation>
+        </message>
+        <message>
+            <source>Exclude executable regions</source>
+            <translation>排除可执行区域</translation>
+        </message>
+        <message>
+            <source>Exclude read-only regions</source>
+            <translation>排除只读区域</translation>
+        </message>
+        <message>
+            <source>Exclude special regions</source>
+            <translation>排除特殊区域</translation>
+        </message>
+        <message>
+            <source>Executable Options</source>
+            <translation>可执行文件选项</translation>
+        </message>
+        <message>
+            <source>Executable Options...</source>
+            <translation>可执行文件选项...</translation>
+        </message>
+        <message>
+            <source>Export Movie...</source>
+            <translation>导出电影...</translation>
+        </message>
+        <message>
+            <source>FFmpeg video codec #1</source>
+            <translation>FFmpeg 视频编码器 #1</translation>
+        </message>
+        <message>
+            <source>FLAC</source>
+            <translation>FLAC</translation>
+        </message>
+        <message>
+            <source>Fast</source>
+            <translation>快速</translation>
+        </message>
+        <message>
+            <source>Fast-forward</source>
+            <translation>快进</translation>
+        </message>
+        <message>
+            <source>Fast-forward mode</source>
+            <translation>快进模式</translation>
+        </message>
+        <message>
+            <source>Fastest</source>
+            <translation>最快</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>文件</translation>
+        </message>
+        <message>
+            <source>Finite waits</source>
+            <translation>有限等待</translation>
+        </message>
+        <message>
+            <source>Flags</source>
+            <translation>标志</translation>
+        </message>
+        <message>
+            <source>Focus/Unfocus window</source>
+            <translation>聚焦/取消聚焦窗口</translation>
+        </message>
+        <message>
+            <source>Force Stop</source>
+            <translation>强制停止</translation>
+        </message>
+        <message>
+            <source>Force locale:</source>
+            <translation>强制区域设置：</translation>
+        </message>
+        <message>
+            <source>Force software rendering</source>
+            <translation>强制使用软件渲染</translation>
+        </message>
+        <message>
+            <source>Fork to save states</source>
+            <translation>分支以保存状态</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>格式</translation>
+        </message>
+        <message>
+            <source>Frame</source>
+            <translation>帧</translation>
+        </message>
+        <message>
+            <source>Frame Advance</source>
+            <translation>推进一帧</translation>
+        </message>
+        <message>
+            <source>Frame: %1</source>
+            <translation>帧：%1</translation>
+        </message>
+        <message>
+            <source>Framerate denominator:</source>
+            <translation>帧率分母：</translation>
+        </message>
+        <message>
+            <source>Framerate numerator:</source>
+            <translation>帧率分子：</translation>
+        </message>
+        <message>
+            <source>Frames</source>
+            <translation>帧数</translation>
+        </message>
+        <message>
+            <source>Frames per second:</source>
+            <translation>每秒帧数：</translation>
+        </message>
+        <message>
+            <source>French</source>
+            <translation>法语</translation>
+        </message>
+        <message>
+            <source>Frozen:</source>
+            <translation>已冻结：</translation>
+        </message>
+        <message>
+            <source>Full infinite waits</source>
+            <translation>完整无限等待</translation>
+        </message>
+        <message>
+            <source>Full waits</source>
+            <translation>完整等待</translation>
+        </message>
+        <message>
+            <source>Function</source>
+            <translation>函数</translation>
+        </message>
+        <message>
+            <source>Game Specific...</source>
+            <translation>游戏专属...</translation>
+        </message>
+        <message>
+            <source>Game executable</source>
+            <translation>游戏可执行文件</translation>
+        </message>
+        <message>
+            <source>Game execution</source>
+            <translation>游戏执行</translation>
+        </message>
+        <message>
+            <source>Game information</source>
+            <translation>游戏信息</translation>
+        </message>
+        <message>
+            <source>Game information...</source>
+            <translation>游戏信息...</translation>
+        </message>
+        <message>
+            <source>Game-specific</source>
+            <translation>游戏专属</translation>
+        </message>
+        <message>
+            <source>General</source>
+            <translation>常规</translation>
+        </message>
+        <message>
+            <source>General options</source>
+            <translation>常规选项</translation>
+        </message>
+        <message>
+            <source>German</source>
+            <translation>德语</translation>
+        </message>
+        <message>
+            <source>Greater Than</source>
+            <translation>大于</translation>
+        </message>
+        <message>
+            <source>Greater Than Or Equal To</source>
+            <translation>大于或等于</translation>
+        </message>
+        <message>
+            <source>Guide</source>
+            <translation>指南</translation>
+        </message>
+        <message>
+            <source>H.264</source>
+            <translation>H.264</translation>
+        </message>
+        <message>
+            <source>H.265</source>
+            <translation>H.265</translation>
+        </message>
+        <message>
+            <source>Hash</source>
+            <translation>哈希值</translation>
+        </message>
+        <message>
+            <source>Hex Edit...</source>
+            <translation>十六进制编辑...</translation>
+        </message>
+        <message>
+            <source>Hex View</source>
+            <translation>十六进制视图</translation>
+        </message>
+        <message>
+            <source>Hexadecimal</source>
+            <translation>十六进制</translation>
+        </message>
+        <message>
+            <source>Hotkey</source>
+            <translation>快捷键</translation>
+        </message>
+        <message>
+            <source>Hotkeys</source>
+            <translation>快捷键</translation>
+        </message>
+        <message>
+            <source>Included Memory Flags</source>
+            <translation>包含的内存标志</translation>
+        </message>
+        <message>
+            <source>Incremental savestates</source>
+            <translation>增量存档状态</translation>
+        </message>
+        <message>
+            <source>Infinite waits</source>
+            <translation>无限等待</translation>
+        </message>
+        <message>
+            <source>Initial elapsed time nanoseconds:</source>
+            <translation>初始已用时间（纳秒）：</translation>
+        </message>
+        <message>
+            <source>Initial elapsed time seconds:</source>
+            <translation>初始已用时间（秒）：</translation>
+        </message>
+        <message>
+            <source>Initial system time nanoseconds:</source>
+            <translation>初始系统时间（纳秒）：</translation>
+        </message>
+        <message>
+            <source>Initial system time seconds:</source>
+            <translation>初始系统时间（秒）：</translation>
+        </message>
+        <message>
+            <source>Input</source>
+            <translation>输入</translation>
+        </message>
+        <message>
+            <source>Input Editor...</source>
+            <translation>输入编辑器...</translation>
+        </message>
+        <message>
+            <source>Input mapping</source>
+            <translation>输入映射</translation>
+        </message>
+        <message>
+            <source>Inputs</source>
+            <translation>输入</translation>
+        </message>
+        <message>
+            <source>Inputs...</source>
+            <translation>输入...</translation>
+        </message>
+        <message>
+            <source>Insert</source>
+            <translation>插入</translation>
+        </message>
+        <message>
+            <source>Insert # frames</source>
+            <translation>插入帧数</translation>
+        </message>
+        <message>
+            <source>Intersect with other Scan</source>
+            <translation>与其他扫描结果求交</translation>
+        </message>
+        <message>
+            <source>Italian</source>
+            <translation>意大利语</translation>
+        </message>
+        <message>
+            <source>Japanese</source>
+            <translation>日语</translation>
+        </message>
+        <message>
+            <source>Joy%1 %2</source>
+            <translation>手柄%1 %2</translation>
+        </message>
+        <message>
+            <source>Joy1 Added/Removed</source>
+            <translation>手柄1 已连接/已移除</translation>
+        </message>
+        <message>
+            <source>Joy1 Axis</source>
+            <translation>手柄1 轴</translation>
+        </message>
+        <message>
+            <source>Joy1 Button</source>
+            <translation>手柄1 按钮</translation>
+        </message>
+        <message>
+            <source>Joy2 Added/Removed</source>
+            <translation>手柄2 已连接/已移除</translation>
+        </message>
+        <message>
+            <source>Joy2 Axis</source>
+            <translation>手柄2 轴</translation>
+        </message>
+        <message>
+            <source>Joy2 Button</source>
+            <translation>手柄2 按钮</translation>
+        </message>
+        <message>
+            <source>Joy3 Added/Removed</source>
+            <translation>手柄3 已连接/已移除</translation>
+        </message>
+        <message>
+            <source>Joy3 Axis</source>
+            <translation>手柄3 轴</translation>
+        </message>
+        <message>
+            <source>Joy3 Button</source>
+            <translation>手柄3 按钮</translation>
+        </message>
+        <message>
+            <source>Joy4 Added/Removed</source>
+            <translation>手柄4 已连接/已移除</translation>
+        </message>
+        <message>
+            <source>Joy4 Axis</source>
+            <translation>手柄4 轴</translation>
+        </message>
+        <message>
+            <source>Joy4 Button</source>
+            <translation>手柄4 按钮</translation>
+        </message>
+        <message>
+            <source>Joystick</source>
+            <translation>游戏手柄</translation>
+        </message>
+        <message>
+            <source>Joystick inputs...</source>
+            <translation>游戏手柄输入...</translation>
+        </message>
+        <message>
+            <source>Joystick support:</source>
+            <translation>游戏手柄支持：</translation>
+        </message>
+        <message>
+            <source>Keep Reading</source>
+            <translation>继续读取</translation>
+        </message>
+        <message>
+            <source>Keep main first thread</source>
+            <translation>保留主线程优先</translation>
+        </message>
+        <message>
+            <source>Key</source>
+            <translation>按键</translation>
+        </message>
+        <message>
+            <source>Keyboard support:</source>
+            <translation>键盘支持：</translation>
+        </message>
+        <message>
+            <source>Kill</source>
+            <translation>终止</translation>
+        </message>
+        <message>
+            <source>Korean</source>
+            <translation>韩语</translation>
+        </message>
+        <message>
+            <source>Label</source>
+            <translation>标签</translation>
+        </message>
+        <message>
+            <source>Label:</source>
+            <translation>标签：</translation>
+        </message>
+        <message>
+            <source>Launch with GDB</source>
+            <translation>使用 GDB 启动</translation>
+        </message>
+        <message>
+            <source>Launch with LLDB</source>
+            <translation>使用 LLDB 启动</translation>
+        </message>
+        <message>
+            <source>Launch with strace</source>
+            <translation>使用 strace 启动</translation>
+        </message>
+        <message>
+            <source>Left</source>
+            <translation>左</translation>
+        </message>
+        <message>
+            <source>Left Stick</source>
+            <translation>左摇杆</translation>
+        </message>
+        <message>
+            <source>Left Trigger</source>
+            <translation>左扳机</translation>
+        </message>
+        <message>
+            <source>Left button</source>
+            <translation>左键</translation>
+        </message>
+        <message>
+            <source>Left stick</source>
+            <translation>左摇杆</translation>
+        </message>
+        <message>
+            <source>LeftShoulder</source>
+            <translation>左肩键</translation>
+        </message>
+        <message>
+            <source>LeftStick</source>
+            <translation>左摇杆</translation>
+        </message>
+        <message>
+            <source>Less Than</source>
+            <translation>小于</translation>
+        </message>
+        <message>
+            <source>Less Than Or Equal To</source>
+            <translation>小于或等于</translation>
+        </message>
+        <message>
+            <source>Level</source>
+            <translation>级别</translation>
+        </message>
+        <message>
+            <source>Library path</source>
+            <translation>库路径</translation>
+        </message>
+        <message>
+            <source>Load Branch</source>
+            <translation>加载分支</translation>
+        </message>
+        <message>
+            <source>Load Branch 1</source>
+            <translation>加载分支 1</translation>
+        </message>
+        <message>
+            <source>Load Branch 10</source>
+            <translation>加载分支 10</translation>
+        </message>
+        <message>
+            <source>Load Branch 2</source>
+            <translation>加载分支 2</translation>
+        </message>
+        <message>
+            <source>Load Branch 3</source>
+            <translation>加载分支 3</translation>
+        </message>
+        <message>
+            <source>Load Branch 4</source>
+            <translation>加载分支 4</translation>
+        </message>
+        <message>
+            <source>Load Branch 5</source>
+            <translation>加载分支 5</translation>
+        </message>
+        <message>
+            <source>Load Branch 6</source>
+            <translation>加载分支 6</translation>
+        </message>
+        <message>
+            <source>Load Branch 7</source>
+            <translation>加载分支 7</translation>
+        </message>
+        <message>
+            <source>Load Branch 8</source>
+            <translation>加载分支 8</translation>
+        </message>
+        <message>
+            <source>Load Branch 9</source>
+            <translation>加载分支 9</translation>
+        </message>
+        <message>
+            <source>Load State</source>
+            <translation>加载状态</translation>
+        </message>
+        <message>
+            <source>Load State 1</source>
+            <translation>加载状态 1</translation>
+        </message>
+        <message>
+            <source>Load State 10</source>
+            <translation>加载状态 10</translation>
+        </message>
+        <message>
+            <source>Load State 2</source>
+            <translation>加载状态 2</translation>
+        </message>
+        <message>
+            <source>Load State 3</source>
+            <translation>加载状态 3</translation>
+        </message>
+        <message>
+            <source>Load State 4</source>
+            <translation>加载状态 4</translation>
+        </message>
+        <message>
+            <source>Load State 5</source>
+            <translation>加载状态 5</translation>
+        </message>
+        <message>
+            <source>Load State 6</source>
+            <translation>加载状态 6</translation>
+        </message>
+        <message>
+            <source>Load State 7</source>
+            <translation>加载状态 7</translation>
+        </message>
+        <message>
+            <source>Load State 8</source>
+            <translation>加载状态 8</translation>
+        </message>
+        <message>
+            <source>Load State 9</source>
+            <translation>加载状态 9</translation>
+        </message>
+        <message>
+            <source>Load Watches</source>
+            <translation>加载监视项</translation>
+        </message>
+        <message>
+            <source>Lock input column</source>
+            <translation>锁定输入列</translation>
+        </message>
+        <message>
+            <source>Log to console</source>
+            <translation>记录到控制台</translation>
+        </message>
+        <message>
+            <source>Log to file</source>
+            <translation>记录到文件</translation>
+        </message>
+        <message>
+            <source>Logging</source>
+            <translation>日志记录</translation>
+        </message>
+        <message>
+            <source>Lua Console</source>
+            <translation>Lua 控制台</translation>
+        </message>
+        <message>
+            <source>Lua Console...</source>
+            <translation>Lua 控制台...</translation>
+        </message>
+        <message>
+            <source>Lua script</source>
+            <translation>Lua 脚本</translation>
+        </message>
+        <message>
+            <source>Main Menu</source>
+            <translation>主菜单</translation>
+        </message>
+        <message>
+            <source>Mapping</source>
+            <translation>映射</translation>
+        </message>
+        <message>
+            <source>Markers</source>
+            <translation>标记</translation>
+        </message>
+        <message>
+            <source>Max level:</source>
+            <translation>最大级别：</translation>
+        </message>
+        <message>
+            <source>Max offset:</source>
+            <translation>最大偏移量：</translation>
+        </message>
+        <message>
+            <source>Maximum autosave count:</source>
+            <translation>最大自动保存数量：</translation>
+        </message>
+        <message>
+            <source>Metadata</source>
+            <translation>元数据</translation>
+        </message>
+        <message>
+            <source>Minimum advanced frames between autosaves:</source>
+            <translation>自动保存间隔的最少前进帧数：</translation>
+        </message>
+        <message>
+            <source>Minimum delay between autosaves (sec):</source>
+            <translation>自动保存的最短间隔（秒）：</translation>
+        </message>
+        <message>
+            <source>Misc keys</source>
+            <translation>其他按键</translation>
+        </message>
+        <message>
+            <source>Mono</source>
+            <translation>单声道</translation>
+        </message>
+        <message>
+            <source>Mouse</source>
+            <translation>鼠标</translation>
+        </message>
+        <message>
+            <source>Mouse Button</source>
+            <translation>鼠标按钮</translation>
+        </message>
+        <message>
+            <source>Mouse button 1</source>
+            <translation>鼠标按钮 1</translation>
+        </message>
+        <message>
+            <source>Mouse button 2</source>
+            <translation>鼠标按钮 2</translation>
+        </message>
+        <message>
+            <source>Mouse button 3</source>
+            <translation>鼠标按钮 3</translation>
+        </message>
+        <message>
+            <source>Mouse button 4</source>
+            <translation>鼠标按钮 4</translation>
+        </message>
+        <message>
+            <source>Mouse button 5</source>
+            <translation>鼠标按钮 5</translation>
+        </message>
+        <message>
+            <source>Mouse rel</source>
+            <translation>鼠标相对移动</translation>
+        </message>
+        <message>
+            <source>Mouse relative mode</source>
+            <translation>鼠标相对模式</translation>
+        </message>
+        <message>
+            <source>Mouse support</source>
+            <translation>鼠标支持</translation>
+        </message>
+        <message>
+            <source>Mouse support:</source>
+            <translation>鼠标支持：</translation>
+        </message>
+        <message>
+            <source>Move markers on frame addition or removal</source>
+            <translation>添加或移除帧时移动标记</translation>
+        </message>
+        <message>
+            <source>Movie</source>
+            <translation>影片</translation>
+        </message>
+        <message>
+            <source>Movie Change Log</source>
+            <translation>影片变更日志</translation>
+        </message>
+        <message>
+            <source>Movie Settings</source>
+            <translation>影片设置</translation>
+        </message>
+        <message>
+            <source>Movie Settings...</source>
+            <translation>影片设置...</translation>
+        </message>
+        <message>
+            <source>Movie file:</source>
+            <translation>影片文件：</translation>
+        </message>
+        <message>
+            <source>Movie frame count: </source>
+            <translation>影片帧数： </translation>
+        </message>
+        <message>
+            <source>Movie length: </source>
+            <translation>影片时长： </translation>
+        </message>
+        <message>
+            <source>Movie length: %1m %2s</source>
+            <translation>影片时长：%1分 %2秒</translation>
+        </message>
+        <message>
+            <source>Movie length: -</source>
+            <translation>影片时长：-</translation>
+        </message>
+        <message>
+            <source>Movie recording</source>
+            <translation>影片录制</translation>
+        </message>
+        <message>
+            <source>Movie status</source>
+            <translation>影片状态</translation>
+        </message>
+        <message>
+            <source>Movie...</source>
+            <translation>影片...</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>静音</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名称</translation>
+        </message>
+        <message>
+            <source>Native</source>
+            <translation>原生</translation>
+        </message>
+        <message>
+            <source>Native events</source>
+            <translation>原生事件</translation>
+        </message>
+        <message>
+            <source>Native file IO</source>
+            <translation>原生文件 I/O</translation>
+        </message>
+        <message>
+            <source>Native internet</source>
+            <translation>原生网络</translation>
+        </message>
+        <message>
+            <source>Native waits</source>
+            <translation>原生等待</translation>
+        </message>
+        <message>
+            <source>Nearest Neighbor</source>
+            <translation>最近邻</translation>
+        </message>
+        <message>
+            <source>Never advance time</source>
+            <translation>从不推进时间</translation>
+        </message>
+        <message>
+            <source>New</source>
+            <translation>新建</translation>
+        </message>
+        <message>
+            <source>New Input</source>
+            <translation>新建输入</translation>
+        </message>
+        <message>
+            <source>No</source>
+            <translation>否</translation>
+        </message>
+        <message>
+            <source>No frame selected</source>
+            <translation>未选择帧</translation>
+        </message>
+        <message>
+            <source>No waits</source>
+            <translation>无等待</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>无</translation>
+        </message>
+        <message>
+            <source>Normal</source>
+            <translation>普通</translation>
+        </message>
+        <message>
+            <source>Not Equal To</source>
+            <translation>不等于</translation>
+        </message>
+        <message>
+            <source>OK</source>
+            <translation>确定</translation>
+        </message>
+        <message>
+            <source>OSD on video encode</source>
+            <translation>视频编码时显示屏幕信息</translation>
+        </message>
+        <message>
+            <source>Offset %1</source>
+            <translation>偏移量 %1</translation>
+        </message>
+        <message>
+            <source>Offset:</source>
+            <translation>偏移量：</translation>
+        </message>
+        <message>
+            <source>On Movie End:</source>
+            <translation>影片结束时：</translation>
+        </message>
+        <message>
+            <source>On-screen display</source>
+            <translation>屏幕显示</translation>
+        </message>
+        <message>
+            <source>Open Executable...</source>
+            <translation>打开可执行文件...</translation>
+        </message>
+        <message>
+            <source>Open Movie...</source>
+            <translation>打开影片...</translation>
+        </message>
+        <message>
+            <source>Open pointermap</source>
+            <translation>打开 pointermap</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>选项</translation>
+        </message>
+        <message>
+            <source>PCM signed 16-bit little-endian</source>
+            <translation>PCM 有符号 16 位小端</translation>
+        </message>
+        <message>
+            <source>Panels</source>
+            <translation>面板</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>粘贴</translation>
+        </message>
+        <message>
+            <source>Paste Insert</source>
+            <translation>粘贴并插入</translation>
+        </message>
+        <message>
+            <source>Path</source>
+            <translation>路径</translation>
+        </message>
+        <message>
+            <source>Paths</source>
+            <translation>路径</translation>
+        </message>
+        <message>
+            <source>Paths...</source>
+            <translation>路径...</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>暂停</translation>
+        </message>
+        <message>
+            <source>Pause Movie</source>
+            <translation>暂停影片</translation>
+        </message>
+        <message>
+            <source>Pause Movie at frame...</source>
+            <translation>在指定帧暂停影片...</translation>
+        </message>
+        <message>
+            <source>Pick Hash</source>
+            <translation>选择哈希</translation>
+        </message>
+        <message>
+            <source>Play/Pause</source>
+            <translation>播放/暂停</translation>
+        </message>
+        <message>
+            <source>Playback</source>
+            <translation>回放</translation>
+        </message>
+        <message>
+            <source>Pointer Scan</source>
+            <translation>指针扫描</translation>
+        </message>
+        <message>
+            <source>Pointer:</source>
+            <translation>指针：</translation>
+        </message>
+        <message>
+            <source>Poke Value</source>
+            <translation>写入数值</translation>
+        </message>
+        <message>
+            <source>Prefer OpenAL Soft</source>
+            <translation>优先使用 OpenAL Soft</translation>
+        </message>
+        <message>
+            <source>Press a key</source>
+            <translation>按下一个按键</translation>
+        </message>
+        <message>
+            <source>Prevent mouse warping</source>
+            <translation>阻止鼠标指针跳转</translation>
+        </message>
+        <message>
+            <source>Prevent writing to disk</source>
+            <translation>禁止写入磁盘</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>上一个</translation>
+        </message>
+        <message>
+            <source>Proton path</source>
+            <translation>Proton 路径</translation>
+        </message>
+        <message>
+            <source>Raise SIGINT upon game launch:</source>
+            <translation>启动游戏时发送 SIGINT：</translation>
+        </message>
+        <message>
+            <source>Ram Search</source>
+            <translation>内存搜索</translation>
+        </message>
+        <message>
+            <source>Ram Search...</source>
+            <translation>内存搜索...</translation>
+        </message>
+        <message>
+            <source>Ram Watch</source>
+            <translation>内存监视</translation>
+        </message>
+        <message>
+            <source>Ram Watch...</source>
+            <translation>内存监视...</translation>
+        </message>
+        <message>
+            <source>Recording</source>
+            <translation>录制</translation>
+        </message>
+        <message>
+            <source>Redo</source>
+            <translation>重做</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>移除</translation>
+        </message>
+        <message>
+            <source>Remove Input</source>
+            <translation>移除输入</translation>
+        </message>
+        <message>
+            <source>Remove Offset</source>
+            <translation>移除偏移量</translation>
+        </message>
+        <message>
+            <source>Remove Watch</source>
+            <translation>移除监视项</translation>
+        </message>
+        <message>
+            <source>Remove marker</source>
+            <translation>移除标记</translation>
+        </message>
+        <message>
+            <source>Remove script file</source>
+            <translation>移除脚本文件</translation>
+        </message>
+        <message>
+            <source>Rendering</source>
+            <translation>渲染</translation>
+        </message>
+        <message>
+            <source>Rerecord count: </source>
+            <translation>重录次数： </translation>
+        </message>
+        <message>
+            <source>Rerecord count: %1</source>
+            <translation>重录次数：%1</translation>
+        </message>
+        <message>
+            <source>Restart</source>
+            <translation>重新启动</translation>
+        </message>
+        <message>
+            <source>Rewind seeks to current frame</source>
+            <translation>倒带定位到当前帧</translation>
+        </message>
+        <message>
+            <source>Right</source>
+            <translation>右</translation>
+        </message>
+        <message>
+            <source>Right Stick</source>
+            <translation>右摇杆</translation>
+        </message>
+        <message>
+            <source>Right Trigger</source>
+            <translation>右扳机</translation>
+        </message>
+        <message>
+            <source>Right button</source>
+            <translation>右键</translation>
+        </message>
+        <message>
+            <source>Right stick</source>
+            <translation>右摇杆</translation>
+        </message>
+        <message>
+            <source>RightShoulder</source>
+            <translation>RightShoulder</translation>
+        </message>
+        <message>
+            <source>RightStick</source>
+            <translation>RightStick</translation>
+        </message>
+        <message>
+            <source>Runtime</source>
+            <translation>运行时</translation>
+        </message>
+        <message>
+            <source>Runtime...</source>
+            <translation>运行时...</translation>
+        </message>
+        <message>
+            <source>SDL events at frame beginning</source>
+            <translation>帧开始时的 SDL 事件</translation>
+        </message>
+        <message>
+            <source>SDL events at frame end</source>
+            <translation>帧结束时的 SDL 事件</translation>
+        </message>
+        <message>
+            <source>Sample rate:</source>
+            <translation>采样率：</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>Save Movie</source>
+            <translation>保存影片</translation>
+        </message>
+        <message>
+            <source>Save Scan</source>
+            <translation>保存扫描结果</translation>
+        </message>
+        <message>
+            <source>Save State</source>
+            <translation>保存状态</translation>
+        </message>
+        <message>
+            <source>Save State 1</source>
+            <translation>保存状态 1</translation>
+        </message>
+        <message>
+            <source>Save State 10</source>
+            <translation>保存状态 10</translation>
+        </message>
+        <message>
+            <source>Save State 2</source>
+            <translation>保存状态 2</translation>
+        </message>
+        <message>
+            <source>Save State 3</source>
+            <translation>保存状态 3</translation>
+        </message>
+        <message>
+            <source>Save State 4</source>
+            <translation>保存状态 4</translation>
+        </message>
+        <message>
+            <source>Save State 5</source>
+            <translation>保存状态 5</translation>
+        </message>
+        <message>
+            <source>Save State 6</source>
+            <translation>保存状态 6</translation>
+        </message>
+        <message>
+            <source>Save State 7</source>
+            <translation>保存状态 7</translation>
+        </message>
+        <message>
+            <source>Save State 8</source>
+            <translation>保存状态 8</translation>
+        </message>
+        <message>
+            <source>Save State 9</source>
+            <translation>保存状态 9</translation>
+        </message>
+        <message>
+            <source>Save Watches</source>
+            <translation>保存监视项</translation>
+        </message>
+        <message>
+            <source>Save as default</source>
+            <translation>保存为默认值</translation>
+        </message>
+        <message>
+            <source>Save pointermap</source>
+            <translation>保存指针映射</translation>
+        </message>
+        <message>
+            <source>Savestates</source>
+            <translation>状态存档</translation>
+        </message>
+        <message>
+            <source>Savestates will likely not work unless you check [Sound &gt; Mute]</source>
+            <translation>除非勾选 [Sound &gt; Mute]，否则状态存档很可能无法使用</translation>
+        </message>
+        <message>
+            <source>Savestates will likely not work unless you check [Video &gt; Force software rendering]</source>
+            <translation>除非勾选 [Video &gt; Force software rendering]，否则状态存档很可能无法使用</translation>
+        </message>
+        <message>
+            <source>Scan Pointer</source>
+            <translation>扫描指针</translation>
+        </message>
+        <message>
+            <source>Screen resolution</source>
+            <translation>屏幕分辨率</translation>
+        </message>
+        <message>
+            <source>Screenshot</source>
+            <translation>屏幕截图</translation>
+        </message>
+        <message>
+            <source>Screenshot...</source>
+            <translation>屏幕截图...</translation>
+        </message>
+        <message>
+            <source>Script</source>
+            <translation>脚本</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation>搜索</translation>
+        </message>
+        <message>
+            <source>Set</source>
+            <translation>设置</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>设置</translation>
+        </message>
+        <message>
+            <source>Skip unmapped pages</source>
+            <translation>跳过未映射页面</translation>
+        </message>
+        <message>
+            <source>Skipping all rendering</source>
+            <translation>跳过所有渲染</translation>
+        </message>
+        <message>
+            <source>Skipping audio mixing</source>
+            <translation>跳过音频混合</translation>
+        </message>
+        <message>
+            <source>Skipping most rendering</source>
+            <translation>跳过大部分渲染</translation>
+        </message>
+        <message>
+            <source>Skipping no rendering</source>
+            <translation>不跳过渲染</translation>
+        </message>
+        <message>
+            <source>Skipping sleep</source>
+            <translation>跳过休眠</translation>
+        </message>
+        <message>
+            <source>Sleep handling:</source>
+            <translation>休眠处理：</translation>
+        </message>
+        <message>
+            <source>Slot 1</source>
+            <translation>槽位 1</translation>
+        </message>
+        <message>
+            <source>Slot 10</source>
+            <translation>槽位 10</translation>
+        </message>
+        <message>
+            <source>Slot 2</source>
+            <translation>槽位 2</translation>
+        </message>
+        <message>
+            <source>Slot 3</source>
+            <translation>槽位 3</translation>
+        </message>
+        <message>
+            <source>Slot 4</source>
+            <translation>槽位 4</translation>
+        </message>
+        <message>
+            <source>Slot 5</source>
+            <translation>槽位 5</translation>
+        </message>
+        <message>
+            <source>Slot 6</source>
+            <translation>槽位 6</translation>
+        </message>
+        <message>
+            <source>Slot 7</source>
+            <translation>槽位 7</translation>
+        </message>
+        <message>
+            <source>Slot 8</source>
+            <translation>槽位 8</translation>
+        </message>
+        <message>
+            <source>Slot 9</source>
+            <translation>槽位 9</translation>
+        </message>
+        <message>
+            <source>Slow Motion</source>
+            <translation>慢动作</translation>
+        </message>
+        <message>
+            <source>Spanish</source>
+            <translation>西班牙语</translation>
+        </message>
+        <message>
+            <source>Specific Value:</source>
+            <translation>指定值：</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>开始</translation>
+        </message>
+        <message>
+            <source>Start a game to display its window here.</source>
+            <translation>启动游戏后，游戏画面会显示在此处。</translation>
+        </message>
+
+        <message>
+            <source>Start Trace</source>
+            <translation>开始跟踪</translation>
+        </message>
+        <message>
+            <source>Start encode</source>
+            <translation>开始编码</translation>
+        </message>
+        <message>
+            <source>Start:</source>
+            <translation>开始：</translation>
+        </message>
+        <message>
+            <source>Stereo</source>
+            <translation>立体声</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Stop Trace</source>
+            <translation>停止跟踪</translation>
+        </message>
+        <message>
+            <source>Stop encode</source>
+            <translation>停止编码</translation>
+        </message>
+        <message>
+            <source>Stop:</source>
+            <translation>停止：</translation>
+        </message>
+        <message>
+            <source>Strace traced events (-e):</source>
+            <translation>Strace 跟踪的事件 (-e)：</translation>
+        </message>
+        <message>
+            <source>Switch to Writing</source>
+            <translation>切换到写入</translation>
+        </message>
+        <message>
+            <source>System time:</source>
+            <translation>系统时间：</translation>
+        </message>
+        <message>
+            <source>The game window cannot be embedded by this Qt platform.</source>
+            <translation>当前 Qt 平台无法嵌入游戏窗口。</translation>
+        </message>
+
+        <message>
+            <source>The previous search results could not be read correctly</source>
+            <translation>无法正确读取上一次搜索结果</translation>
+        </message>
+        <message>
+            <source>The search results could not be written to disk</source>
+            <translation>无法将搜索结果写入磁盘</translation>
+        </message>
+        <message>
+            <source>The search was interupted by the user</source>
+            <translation>搜索已被用户中断</translation>
+        </message>
+        <message>
+            <source>The value determines after how many calls of the specific function the deterministic timer is advanced.
+
+By default, when enabled, the value is set to 100. If you are still having occasionnal non-draw frames, you can try increasing the value. It will make the game run slower but more deterministic. Set the value to -1 to disable time-tracking of the specific function.</source>
+            <translation>该值决定特定函数调用多少次后推进一次确定性计时器。
+
+默认情况下，启用后该值为 100。如果仍偶尔出现非绘制帧，可以尝试增大该值。这会使游戏运行变慢，但确定性更高。将该值设为 -1 可禁用对该特定函数的时间跟踪。</translation>
+        </message>
+        <message>
+            <source>There was an error in the search process</source>
+            <translation>搜索过程中发生错误</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>时间</translation>
+        </message>
+        <message>
+            <source>Time Trace</source>
+            <translation>时间跟踪</translation>
+        </message>
+        <message>
+            <source>Time tracking</source>
+            <translation>时间跟踪</translation>
+        </message>
+        <message>
+            <source>Timing</source>
+            <translation>计时</translation>
+        </message>
+        <message>
+            <source>Toggle Read/Write</source>
+            <translation>切换读/写</translation>
+        </message>
+        <message>
+            <source>Toggle encode</source>
+            <translation>切换编码</translation>
+        </message>
+        <message>
+            <source>Toggle fast-forward</source>
+            <translation>切换快进</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>工具</translation>
+        </message>
+        <message>
+            <source>Triggers</source>
+            <translation>触发器</translation>
+        </message>
+        <message>
+            <source>Truncate</source>
+            <translation>截断</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>类型</translation>
+        </message>
+        <message>
+            <source>Type:</source>
+            <translation>类型：</translation>
+        </message>
+        <message>
+            <source>Uncontrolled time</source>
+            <translation>非受控时间</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>撤销</translation>
+        </message>
+        <message>
+            <source>Unknown</source>
+            <translation>未知</translation>
+        </message>
+        <message>
+            <source>Unknown/Previous Value</source>
+            <translation>未知/之前的值</translation>
+        </message>
+        <message>
+            <source>Up</source>
+            <translation>上</translation>
+        </message>
+        <message>
+            <source>Ut video codec</source>
+            <translation>Ut 视频编解码器</translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation>值</translation>
+        </message>
+        <message>
+            <source>Value:</source>
+            <translation>值：</translation>
+        </message>
+        <message>
+            <source>Variable</source>
+            <translation>变量</translation>
+        </message>
+        <message>
+            <source>Variables defined here replace the launched game's environment values.</source>
+            <translation>此处定义的变量将替换已启动游戏的环境变量值。</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>视频</translation>
+        </message>
+        <message>
+            <source>Video bitrate (kbps):</source>
+            <translation>视频比特率 (kbps)：</translation>
+        </message>
+        <message>
+            <source>Video codec:</source>
+            <translation>视频编解码器：</translation>
+        </message>
+        <message>
+            <source>Video filter:</source>
+            <translation>视频滤镜：</translation>
+        </message>
+        <message>
+            <source>Video framerate:</source>
+            <translation>视频帧率：</translation>
+        </message>
+        <message>
+            <source>Video height:</source>
+            <translation>视频高度：</translation>
+        </message>
+        <message>
+            <source>Video support:</source>
+            <translation>视频支持：</translation>
+        </message>
+        <message>
+            <source>Video width:</source>
+            <translation>视频宽度：</translation>
+        </message>
+        <message>
+            <source>Video...</source>
+            <translation>视频...</translation>
+        </message>
+        <message>
+            <source>Virtual Steam client</source>
+            <translation>虚拟 Steam 客户端</translation>
+        </message>
+        <message>
+            <source>Vorbis</source>
+            <translation>Vorbis</translation>
+        </message>
+        <message>
+            <source>Wait timeout:</source>
+            <translation>等待超时：</translation>
+        </message>
+        <message>
+            <source>Warp mouse to center</source>
+            <translation>将鼠标移至中心</translation>
+        </message>
+        <message>
+            <source>Which</source>
+            <translation>哪个</translation>
+        </message>
+        <message>
+            <source>Working directory</source>
+            <translation>工作目录</translation>
+        </message>
+        <message>
+            <source>X</source>
+            <translation>X</translation>
+        </message>
+        <message>
+            <source>X:</source>
+            <translation>X：</translation>
+        </message>
+        <message>
+            <source>XEvents at frame beginning</source>
+            <translation>帧开始时的 XEvents</translation>
+        </message>
+        <message>
+            <source>XEvents at frame end</source>
+            <translation>帧结束时的 XEvents</translation>
+        </message>
+        <message>
+            <source>Y</source>
+            <translation>Y</translation>
+        </message>
+        <message>
+            <source>Y:</source>
+            <translation>Y：</translation>
+        </message>
+        <message>
+            <source>Yes</source>
+            <translation>是</translation>
+        </message>
+        <message>
+            <source>You must select an address to add a watch</source>
+            <translation>必须选择一个地址才能添加监视项</translation>
+        </message>
+        <message>
+            <source>array</source>
+            <translation>数组</translation>
+        </message>
+        <message>
+            <source>byte array</source>
+            <translation>字节数组</translation>
+        </message>
+        <message>
+            <source>byte: %1, unsigned byte: %2</source>
+            <translation>byte：%1，unsigned byte：%2</translation>
+        </message>
+        <message>
+            <source>char</source>
+            <translation>char</translation>
+        </message>
+        <message>
+            <source>clock_gettime() monotonic</source>
+            <translation>clock_gettime() 单调时钟</translation>
+        </message>
+        <message>
+            <source>clock_gettime() realtime</source>
+            <translation>clock_gettime() 实时时钟</translation>
+        </message>
+        <message>
+            <source>decimal</source>
+            <translation>十进制</translation>
+        </message>
+        <message>
+            <source>default</source>
+            <translation>默认</translation>
+        </message>
+        <message>
+            <source>double</source>
+            <translation>double</translation>
+        </message>
+        <message>
+            <source>ffmpeg options:</source>
+            <translation>ffmpeg 选项：</translation>
+        </message>
+        <message>
+            <source>float</source>
+            <translation>float</translation>
+        </message>
+        <message>
+            <source>hexadecimal</source>
+            <translation>十六进制</translation>
+        </message>
+        <message>
+            <source>int</source>
+            <translation>int</translation>
+        </message>
+        <message>
+            <source>int64</source>
+            <translation>int64</translation>
+        </message>
+        <message>
+            <source>int: %1, unsigned int: %2, float: %3</source>
+            <translation>int：%1，unsigned int：%2，float：%3</translation>
+        </message>
+        <message>
+            <source>libTAS modified</source>
+            <translation>libTAS 已修改</translation>
+        </message>
+        <message>
+            <source>long: %1, unsigned long: %2, double: %3</source>
+            <translation>long：%1，unsigned long：%2，double：%3</translation>
+        </message>
+        <message>
+            <source>nsec</source>
+            <translation>纳秒</translation>
+        </message>
+        <message>
+            <source>raw video</source>
+            <translation>原始视频</translation>
+        </message>
+        <message>
+            <source>sec</source>
+            <translation>秒</translation>
+        </message>
+        <message>
+            <source>short</source>
+            <translation>short</translation>
+        </message>
+        <message>
+            <source>short: %1, unsigned short: %2</source>
+            <translation>short：%1，unsigned short：%2</translation>
+        </message>
+        <message>
+            <source>string</source>
+            <translation>字符串</translation>
+        </message>
+        <message>
+            <source>unknown</source>
+            <translation>未知</translation>
+        </message>
+        <message>
+            <source>unsigned char</source>
+            <translation>unsigned char</translation>
+        </message>
+        <message>
+            <source>unsigned int</source>
+            <translation>unsigned int</translation>
+        </message>
+        <message>
+            <source>unsigned int64</source>
+            <translation>unsigned int64</translation>
+        </message>
+        <message>
+            <source>unsigned short</source>
+            <translation>unsigned short</translation>
+        </message>
+        <message>
+            <source>GetTickCount()</source>
+            <translation>GetTickCount()</translation>
+        </message>
+        <message>
+            <source>GetTickCount64()</source>
+            <translation>GetTickCount64()</translation>
+        </message>
+        <message>
+            <source>GetTickCount64:</source>
+            <translation>GetTickCount64:</translation>
+        </message>
+        <message>
+            <source>GetTickCount:</source>
+            <translation>GetTickCount:</translation>
+        </message>
+        <message>
+            <source>QueryPerformanceCounter()</source>
+            <translation>QueryPerformanceCounter()</translation>
+        </message>
+        <message>
+            <source>QueryPerformanceCounter:</source>
+            <translation>QueryPerformanceCounter:</translation>
+        </message>
+        <message>
+            <source>SDL_GetPerformanceCounter()</source>
+            <translation>SDL_GetPerformanceCounter()</translation>
+        </message>
+        <message>
+            <source>SDL_GetTicks()</source>
+            <translation>SDL_GetTicks()</translation>
+        </message>
+        <message>
+            <source>clock()</source>
+            <translation>clock()</translation>
+        </message>
+        <message>
+            <source>clock:</source>
+            <translation>clock:</translation>
+        </message>
+        <message>
+            <source>clock_gettime_monotonic:</source>
+            <translation>clock_gettime_monotonic:</translation>
+        </message>
+        <message>
+            <source>clock_gettime_real:</source>
+            <translation>clock_gettime_real:</translation>
+        </message>
+        <message>
+            <source>evdev</source>
+            <translation>evdev</translation>
+        </message>
+        <message>
+            <source>gettimeofday()</source>
+            <translation>gettimeofday()</translation>
+        </message>
+        <message>
+            <source>gettimeofday:</source>
+            <translation>gettimeofday:</translation>
+        </message>
+        <message>
+            <source>jsdev</source>
+            <translation>jsdev</translation>
+        </message>
+        <message>
+            <source>sdl_getperformancecounter:</source>
+            <translation>sdl_getperformancecounter:</translation>
+        </message>
+        <message>
+            <source>sdl_getticks:</source>
+            <translation>sdl_getticks:</translation>
+        </message>
+        <message>
+            <source>time()</source>
+            <translation>time()</translation>
+        </message>
+        <message>
+            <source>time:</source>
+            <translation>time:</translation>
+        </message>
+        <message>
+            <source>Arma Cold War Assault</source>
+            <translation>Arma 冷战突袭</translation>
+        </message>
+        <message>
+            <source>Celeste</source>
+            <translation>Celeste</translation>
+        </message>
+        <message>
+            <source>Sync settings</source>
+            <translation>同步设置</translation>
+        </message>
+        <message>
+            <source>The Witness</source>
+            <translation>见证者</translation>
+        </message>
+        <message>
+            <source>Timing settings</source>
+            <translation>计时设置</translation>
+        </message>
+        <message>
+            <source>Unity Jobs</source>
+            <translation>Unity 作业</translation>
+        </message>
+        <message>
+            <source>Unity Loads</source>
+            <translation>Unity 加载</translation>
+        </message>
+        <message>
+            <source>Unity Reads</source>
+            <translation>Unity 读取</translation>
+        </message>
+        <message>
+            <source>Unity Video</source>
+            <translation>Unity 视频</translation>
+        </message>
+        <message>
+            <source>Backup movie path:</source>
+            <translation>电影备份路径：</translation>
+        </message>
+        <message>
+            <source>Choose a data path</source>
+            <translation>选择数据路径</translation>
+        </message>
+        <message>
+            <source>Choose a savestates path</source>
+            <translation>选择存档状态路径</translation>
+        </message>
+        <message>
+            <source>Choose a temporary movie path</source>
+            <translation>选择临时电影路径</translation>
+        </message>
+        <message>
+            <source>Data path:</source>
+            <translation>数据路径：</translation>
+        </message>
+        <message>
+            <source>Open Dir...</source>
+            <translation>打开目录...</translation>
+        </message>
+        <message>
+            <source>Savestates path:</source>
+            <translation>存档状态路径：</translation>
+        </message>
+        <message><source>AV Dumping</source><translation>AV 转储</translation></message>
+        <message><source>All</source><translation>全部</translation></message>
+        <message><source>Checkpoint</source><translation>检查点</translation></message>
+        <message><source>Events</source><translation>事件</translation></message>
+        <message><source>File IO</source><translation>文件 IO</translation></message>
+        <message><source>Hacks</source><translation>兼容性修补</translation></message>
+        <message><source>Hook</source><translation>钩子</translation></message>
+        <message><source>Keyboard</source><translation>键盘</translation></message>
+        <message><source>Locale</source><translation>区域设置</translation></message>
+        <message><source>Main Thread</source><translation>主线程</translation></message>
+        <message><source>OpenGL/Vulkan</source><translation>OpenGL/Vulkan</translation></message>
+        <message><source>Print</source><translation>输出</translation></message>
+        <message><source>Random</source><translation>随机数</translation></message>
+        <message><source>SDL</source><translation>SDL</translation></message>
+        <message><source>Signals</source><translation>信号</translation></message>
+        <message><source>Sleep</source><translation>休眠</translation></message>
+        <message><source>Socket</source><translation>套接字</translation></message>
+        <message><source>Sound</source><translation>声音</translation></message>
+        <message><source>Steam</source><translation>Steam</translation></message>
+        <message><source>System</source><translation>系统</translation></message>
+        <message><source>TODO</source><translation>待办</translation></message>
+        <message><source>Threads</source><translation>线程</translation></message>
+        <message><source>Time Get</source><translation>时间获取</translation></message>
+        <message><source>Time Set</source><translation>时间设置</translation></message>
+        <message><source>Timers</source><translation>计时器</translation></message>
+        <message><source>Wait</source><translation>等待</translation></message>
+        <message><source>Windows</source><translation>窗口</translation></message>
+        <message><source>Wine</source><translation>Wine</translation></message>
+        <message><source>Error</source><translation>错误</translation></message>
+        <message><source>Fatal</source><translation>致命</translation></message>
+        <message><source>Info</source><translation>信息</translation></message>
+        <message><source>Stack</source><translation>堆栈</translation></message>
+        <message><source>Trace</source><translation>跟踪</translation></message>
+        <message><source>Warn</source><translation>警告</translation></message>
+        <message><source>default (xevents)</source><translation>默认（XEvents）</translation></message>
+        <message><source>yes (ALSA)</source><translation>是（ALSA）</translation></message>
+        <message><source>yes (OpenAL)</source><translation>是（OpenAL）</translation></message>
+        <message><source>yes (PulseAudio)</source><translation>是（PulseAudio）</translation></message>
+        <message><source>yes (SDL 1)</source><translation>是（SDL 1）</translation></message>
+        <message><source>yes (SDL 2)</source><translation>是（SDL 2）</translation></message>
+        <message><source>yes (SDL 3)</source><translation>是（SDL 3）</translation></message>
+        <message><source>yes (jsdev)</source><translation>是（jsdev）</translation></message>
+        <message><source>yes (xcb)</source><translation>是（xcb）</translation></message>
+        <message><source>Recent Game Paths</source><translation>最近游戏路径</translation></message>
+        <message><source>Recent Movie Files</source><translation>最近电影文件</translation></message>
+        <message><source>Starting…</source><translation>正在启动…</translation></message>
+        <message><source>Connecting…</source><translation>正在连接…</translation></message>
+        <message><source>Could not stop the game: %1</source><translation>无法停止游戏：%1</translation></message>
+        <message><source>Stop the game to edit input mappings.</source><translation>停止游戏后即可编辑输入映射。</translation></message>
+
+        <message><source>Apply</source><translation>应用</translation></message>
+        <message><source>Refresh</source><translation>刷新</translation></message>
+    </context>
+</TS>

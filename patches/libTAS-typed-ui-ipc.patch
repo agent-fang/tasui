@@ -1,0 +1,943 @@
+diff --git i/src/program/IpcServer.cpp w/src/program/IpcServer.cpp
+index 716b10b..28a1a3b 100644
+--- i/src/program/IpcServer.cpp
++++ w/src/program/IpcServer.cpp
+@@ -22,0 +23 @@
++#include "../shared/SharedConfig.h"
+@@ -26,0 +27 @@
++#include "ui/ControllerTabWindow.h"
+@@ -53,0 +55,2 @@
++#include <utility>
++#include <vector>
+@@ -59,0 +62,8 @@
++constexpr LogCategoryFlag loggingCategoryFlags[] = {
++    LCF_DUMP, LCF_CHECKPOINT, LCF_EVENTS, LCF_FILEIO, LCF_HACKS, LCF_HOOK,
++    LCF_JOYSTICK, LCF_KEYBOARD, LCF_LOCALE, LCF_MOUSE, LCF_OGL, LCF_RANDOM,
++    LCF_SDL, LCF_SIGNAL, LCF_SLEEP, LCF_SOCKET, LCF_SOUND, LCF_STEAM, LCF_SYSTEM,
++    LCF_TIMEGET, LCF_TIMESET, static_cast<LogCategoryFlag>(LCF_TIMERS), LCF_THREAD,
++    LCF_WAIT, LCF_WINDOW, LCF_WINE
++};
++
+@@ -323 +327,20 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
+-        mainWindow->authorField->setText(request.value("value").toString());
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        if (!movie.header)
++            throw std::runtime_error("no movie loaded");
++        movie.header->authors = request.value("value").toString().toStdString();
++    }
++    else if (cmd == "movie.annotations.get") {
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        if (!movie.annotations)
++            throw std::runtime_error("no annotation storage");
++        result["text"] = QString::fromStdString(movie.annotations->text);
++    }
++    else if (cmd == "movie.annotations.set") {
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        const QJsonValue value = request.value("text");
++        if (!movie.annotations || !value.isString() || value.toString().size() > 1000000)
++            throw std::runtime_error("invalid movie annotations");
++        movie.annotations->text = value.toString().toStdString();
++        const int ret = movie.saveMovie();
++        if (ret < 0)
++            throw std::runtime_error(MovieFile::errorString(ret));
+@@ -338,0 +370,441 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        if (!movie.header)
++            throw std::runtime_error("no movie loaded");
++        QJsonArray thresholds;
++        for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i)
++            thresholds.append(context->config.sc.main_gettimes_threshold[i]);
++        result = QJsonObject{
++            {"author", QString::fromStdString(movie.header->authors)},
++            {"mouseSupport", context->config.sc.mouse_support},
++            {"controllers", context->config.sc.nb_controllers},
++            {"framerateNum", static_cast<int>(movie.header->framerate_num)},
++            {"framerateDen", static_cast<int>(movie.header->framerate_den)},
++            {"autoRestart", context->config.auto_restart},
++            {"elapsedSec", static_cast<double>(context->config.sc.initial_monotonic_time_sec)},
++            {"elapsedNsec", static_cast<double>(context->config.sc.initial_monotonic_time_nsec)},
++            {"realSec", static_cast<double>(context->config.sc.initial_time_sec)},
++            {"realNsec", static_cast<double>(context->config.sc.initial_time_nsec)},
++            {"timeTracking", thresholds},
++        };
++    }
++    else if (cmd == "movie.settings.set") {
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        if (!movie.header)
++            throw std::runtime_error("no movie loaded");
++        const QJsonValue settingsValue = request.value("settings");
++        if (!settingsValue.isObject())
++            throw std::runtime_error("invalid movie settings");
++        const QJsonObject settings = settingsValue.toObject();
++        const auto integer = [&settings](const char *key, int minimum, int maximum) {
++            const QJsonValue value = settings.value(QLatin1String(key));
++            if (!value.isDouble())
++                throw std::runtime_error("invalid movie setting integer");
++            const double number = value.toDouble();
++            if (number < minimum || number > maximum || number != static_cast<int>(number))
++                throw std::runtime_error("movie setting integer out of range");
++            return static_cast<int>(number);
++        };
++        const auto boolean = [&settings](const char *key) {
++            const QJsonValue value = settings.value(QLatin1String(key));
++            if (!value.isBool())
++                throw std::runtime_error("invalid movie setting boolean");
++            return value.toBool();
++        };
++        const QJsonValue authorValue = settings.value("author");
++        if (!authorValue.isString() || authorValue.toString().size() > 65536)
++            throw std::runtime_error("invalid movie author");
++        const QJsonValue thresholdsValue = settings.value("timeTracking");
++        if (!thresholdsValue.isArray()
++            || thresholdsValue.toArray().size() != SharedConfig::TIMETYPE_NUMTRACKEDTYPES)
++            throw std::runtime_error("invalid time-tracking settings");
++        const QJsonArray thresholds = thresholdsValue.toArray();
++        int thresholdValues[SharedConfig::TIMETYPE_NUMTRACKEDTYPES];
++        for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i) {
++            const QJsonValue value = thresholds.at(i);
++            if (!value.isDouble())
++                throw std::runtime_error("invalid time-tracking value");
++            const double number = value.toDouble();
++            if (number < -1 || number > 1000000000 || number != static_cast<int>(number))
++                throw std::runtime_error("time-tracking value out of range");
++            thresholdValues[i] = static_cast<int>(number);
++        }
++
++        const int mouseSupport = boolean("mouseSupport");
++        const int controllers = integer("controllers", 0, 4);
++        const int framerateNum = integer("framerateNum", 0, 1000000000);
++        const int framerateDen = integer("framerateDen", 0, 1000000000);
++        const bool autoRestart = boolean("autoRestart");
++        const int elapsedSec = integer("elapsedSec", 0, 1000000000);
++        const int elapsedNsec = integer("elapsedNsec", 0, 1000000000);
++        const int realSec = integer("realSec", 0, 1000000000);
++        const int realNsec = integer("realNsec", 0, 1000000000);
++
++        movie.header->authors = authorValue.toString().toStdString();
++        movie.header->framerate_num = framerateNum;
++        movie.header->framerate_den = framerateDen;
++        context->config.sc.mouse_support = mouseSupport;
++        context->config.sc.nb_controllers = controllers;
++        context->config.auto_restart = autoRestart;
++        if (!context->config.cli_overridden_keys.contains("initial_monotonic_time_sec"))
++            context->config.sc.initial_monotonic_time_sec = elapsedSec;
++        if (!context->config.cli_overridden_keys.contains("initial_monotonic_time_nsec"))
++            context->config.sc.initial_monotonic_time_nsec = elapsedNsec;
++        if (!context->config.cli_overridden_keys.contains("initial_time_sec"))
++            context->config.sc.initial_time_sec = realSec;
++        if (!context->config.cli_overridden_keys.contains("initial_time_nsec"))
++            context->config.sc.initial_time_nsec = realNsec;
++        for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i)
++            context->config.sc.main_gettimes_threshold[i] = thresholdValues[i];
++        context->config.sc_modified = true;
++        const int ret = movie.saveMovie();
++        if (ret < 0)
++            throw std::runtime_error(MovieFile::errorString(ret));
++        result["saved"] = true;
++    }
++    else if (cmd == "settings.movie.get") {
++        result = QJsonObject{
++            {"onMovieEnd", context->config.on_movie_end},
++            {"autosave", context->config.autosave},
++            {"autosaveDelaySec", context->config.autosave_delay_sec},
++            {"autosaveFrames", context->config.autosave_frames},
++            {"autosaveCount", context->config.autosave_count},
++        };
++    }
++    else if (cmd == "settings.movie.set") {
++        const QJsonValue settingsValue = request.value("settings");
++        if (!settingsValue.isObject())
++            throw std::runtime_error("invalid movie preferences");
++        const QJsonObject settings = settingsValue.toObject();
++        const QJsonValue endValue = settings.value("onMovieEnd");
++        const QJsonValue autosaveValue = settings.value("autosave");
++        const QJsonValue delayValue = settings.value("autosaveDelaySec");
++        const QJsonValue framesValue = settings.value("autosaveFrames");
++        const QJsonValue countValue = settings.value("autosaveCount");
++        if (!endValue.isDouble() || !autosaveValue.isBool()
++            || !delayValue.isDouble() || !framesValue.isDouble() || !countValue.isDouble())
++            throw std::runtime_error("invalid movie preference fields");
++        const double delay = delayValue.toDouble();
++        const double frames = framesValue.toDouble();
++        const double count = countValue.toDouble();
++        if (endValue.toDouble() != 0 && endValue.toDouble() != 1)
++            throw std::runtime_error("invalid movie-end behavior");
++        if (delay < 0 || delay > 1000000000 || frames < 0 || frames > 1000000000
++            || frames != static_cast<int>(frames) || count < 0 || count > 1000000000
++            || count != static_cast<int>(count))
++            throw std::runtime_error("movie preference out of range");
++
++        context->config.on_movie_end = static_cast<int>(endValue.toDouble());
++        context->config.autosave = autosaveValue.toBool();
++        context->config.autosave_delay_sec = delay;
++        context->config.autosave_frames = static_cast<int>(frames);
++        context->config.autosave_count = static_cast<int>(count);
++        context->config.save(context->gamepath);
++        result["saved"] = true;
++    }
++    else if (cmd == "settings.paths.get") {
++        result = QJsonObject{
++            {"data", QString::fromStdString(context->config.datadir)},
++            {"movieBackup", QString::fromStdString(context->config.tempmoviedir)},
++            {"savestate", QString::fromStdString(context->config.savestatedir)},
++        };
++    }
++    else if (cmd == "settings.paths.set") {
++        const QJsonValue settingsValue = request.value("settings");
++        if (!settingsValue.isObject())
++            throw std::runtime_error("invalid path settings");
++        const QJsonObject settings = settingsValue.toObject();
++        const QJsonValue dataValue = settings.value("data");
++        const QJsonValue movieValue = settings.value("movieBackup");
++        const QJsonValue stateValue = settings.value("savestate");
++        if (!dataValue.isString() || !movieValue.isString() || !stateValue.isString()
++            || dataValue.toString().size() > 4096 || movieValue.toString().size() > 4096
++            || stateValue.toString().size() > 4096)
++            throw std::runtime_error("invalid path settings");
++        context->config.datadir = dataValue.toString().toStdString();
++        context->config.tempmoviedir = movieValue.toString().toStdString();
++        context->config.savestatedir = stateValue.toString().toStdString();
++        result["saved"] = true;
++    }
++    else if (cmd == "settings.runtime.get") {
++        const SharedConfig &config = context->config.sc;
++        QJsonArray loggingCategories;
++        for (LogCategoryFlag flag : loggingCategoryFlags) {
++            const int state = (config.logging_exclude_flags & flag) ? 0
++                : ((config.logging_include_flags & flag) ? 2 : 1);
++            loggingCategories.append(state);
++        }
++        QJsonArray timeTracking;
++        for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i)
++            timeTracking.append(config.main_gettimes_threshold[i]);
++        result = QJsonObject{
++            {"locale", config.locale},
++            {"cpuCores", config.cpu_cores},
++            {"preventSavefiles", config.prevent_savefiles},
++            {"virtualSteam", config.virtual_steam},
++            {"allowDownloads", context->config.allow_downloads},
++            {"savestateSettings", config.savestate_settings},
++            {"waitTimeout", config.wait_timeout},
++            {"sleepHandling", config.sleep_handling},
++            {"asyncEvents", config.async_events},
++            {"timeTracking", timeTracking},
++            {"mouseSupport", config.mouse_support},
++            {"warpMouse", context->config.mouse_warp},
++            {"preventMouseWarp", config.mouse_prevent_warp},
++            {"controllers", config.nb_controllers},
++            {"audioFrequency", config.audio_frequency},
++            {"audioBitdepth", config.audio_bitdepth},
++            {"audioChannels", config.audio_channels},
++            {"audioGain", config.audio_gain},
++            {"audioMute", config.audio_mute},
++            {"audioDisabled", config.audio_disabled},
++            {"openalSoft", config.openal_soft},
++            {"screenWidth", config.screen_width},
++            {"screenHeight", config.screen_height},
++            {"osd", config.osd},
++            {"osdEncode", config.osd_encode},
++            {"openglSoft", config.opengl_soft},
++            {"openglQuality", config.opengl_quality},
++            {"uncontrolledTime", (config.debug_state & SharedConfig::DEBUG_UNCONTROLLED_TIME) != 0},
++            {"nativeEvents", (config.debug_state & SharedConfig::DEBUG_NATIVE_EVENTS) != 0},
++            {"mainFirstThread", (config.debug_state & SharedConfig::DEBUG_MAIN_FIRST_THREAD) != 0},
++            {"nativeFileIO", (config.debug_state & SharedConfig::DEBUG_NATIVE_FILEIO) != 0},
++            {"nativeInternet", (config.debug_state & SharedConfig::DEBUG_NATIVE_INET) != 0},
++            {"sigintUponLaunch", config.sigint_upon_launch},
++            {"loggingStatus", config.logging_status},
++            {"loggingLevel", static_cast<int>(config.logging_level)},
++            {"loggingMainThread", (config.logging_include_flags & LCF_MAINTHREAD) != 0},
++            {"loggingTODO", (config.logging_include_flags & LCF_TODO) != 0},
++            {"loggingCategories", loggingCategories},
++            {"straceEvents", QString::fromStdString(context->config.strace_events)},
++            {"gameSpecificTiming", config.game_specific_timing},
++            {"gameSpecificSync", config.game_specific_sync},
++        };
++    }
++    else if (cmd == "settings.runtime.set") {
++        const QJsonValue settingsValue = request.value("settings");
++        if (!settingsValue.isObject())
++            throw std::runtime_error("invalid runtime settings");
++        const QJsonObject settings = settingsValue.toObject();
++        const auto integer = [&settings](const char *key, int minimum, int maximum) {
++            const QJsonValue value = settings.value(QLatin1String(key));
++            if (!value.isDouble())
++                throw std::runtime_error("invalid runtime setting integer");
++            const double number = value.toDouble();
++            if (number < minimum || number > maximum || number != static_cast<int>(number))
++                throw std::runtime_error("runtime setting integer out of range");
++            return static_cast<int>(number);
++        };
++        const auto boolean = [&settings](const char *key) {
++            const QJsonValue value = settings.value(QLatin1String(key));
++            if (!value.isBool())
++                throw std::runtime_error("invalid runtime setting boolean");
++            return value.toBool();
++        };
++        const int locale = integer("locale", SharedConfig::LOCALE_ENGLISH,
++                                   SharedConfig::LOCALE_NATIVE);
++        const int cpuCores = integer("cpuCores", 0, 1024);
++        const bool preventSavefiles = boolean("preventSavefiles");
++        const bool virtualSteam = boolean("virtualSteam");
++        const int allowDownloads = integer("allowDownloads", -1, 1);
++        const int savestateSettings = integer("savestateSettings", 0, 0x39);
++        const int waitTimeout = integer("waitTimeout", SharedConfig::WAIT_NATIVE,
++                                        SharedConfig::NO_WAIT);
++        const int sleepHandling = integer("sleepHandling", SharedConfig::SLEEP_NEVER,
++                                          SharedConfig::SLEEP_ALWAYS);
++        const bool mouseSupport = boolean("mouseSupport");
++        const bool warpMouse = boolean("warpMouse");
++        const bool preventMouseWarp = boolean("preventMouseWarp");
++        const int controllers = integer("controllers", 0, 4);
++        const int audioFrequency = integer("audioFrequency", 0, 48000);
++        const int audioBitdepth = integer("audioBitdepth", 0, 32);
++        const int audioChannels = integer("audioChannels", 0, 2);
++        const QJsonValue audioGainValue = settings.value("audioGain");
++        if (!audioGainValue.isDouble())
++            throw std::runtime_error("invalid audio gain");
++        const double audioGain = audioGainValue.toDouble();
++        const bool audioMute = boolean("audioMute");
++        const bool audioDisabled = boolean("audioDisabled");
++        const bool openalSoft = boolean("openalSoft");
++        const int screenWidth = integer("screenWidth", 0, 65536);
++        const int screenHeight = integer("screenHeight", 0, 65536);
++        const bool osd = boolean("osd");
++        const bool osdEncode = boolean("osdEncode");
++        const bool openglSoft = boolean("openglSoft");
++        const int openglQuality = integer("openglQuality", SharedConfig::OPENGL_QUALITY_NORMAL,
++                                          SharedConfig::OPENGL_QUALITY_FASTEST);
++        const bool uncontrolledTime = boolean("uncontrolledTime");
++        const bool nativeEvents = boolean("nativeEvents");
++        const bool mainFirstThread = boolean("mainFirstThread");
++        const bool nativeFileIO = boolean("nativeFileIO");
++        const bool nativeInternet = boolean("nativeInternet");
++        const bool sigintUponLaunch = boolean("sigintUponLaunch");
++        const int loggingStatus = integer("loggingStatus", SharedConfig::NO_LOGGING,
++                                          SharedConfig::LOGGING_TO_FILE);
++        const int loggingLevel = integer("loggingLevel", 0, 6);
++        const bool loggingMainThread = boolean("loggingMainThread");
++        const bool loggingTODO = boolean("loggingTODO");
++        const QJsonValue loggingCategoriesValue = settings.value("loggingCategories");
++        if (!loggingCategoriesValue.isArray()
++            || loggingCategoriesValue.toArray().size()
++                != static_cast<int>(sizeof(loggingCategoryFlags) / sizeof(loggingCategoryFlags[0])))
++            throw std::runtime_error("invalid logging category settings");
++        const QJsonArray loggingCategories = loggingCategoriesValue.toArray();
++        LogCategoryFlag loggingIncludeFlags =
++            (loggingMainThread ? LCF_MAINTHREAD : 0) | (loggingTODO ? LCF_TODO : 0);
++        LogCategoryFlag loggingExcludeFlags = 0;
++        for (int i = 0; i < loggingCategories.size(); ++i) {
++            const QJsonValue value = loggingCategories.at(i);
++            if (!value.isDouble() || value.toDouble() < 0 || value.toDouble() > 2
++                || value.toDouble() != static_cast<int>(value.toDouble()))
++                throw std::runtime_error("invalid logging category state");
++            const int state = static_cast<int>(value.toDouble());
++            if (state == 0)
++                loggingExcludeFlags |= loggingCategoryFlags[i];
++            else if (state == 2)
++                loggingIncludeFlags |= loggingCategoryFlags[i];
++        }
++        const QJsonValue straceEventsValue = settings.value("straceEvents");
++        const QJsonValue timeTrackingValue = settings.value("timeTracking");
++        if (!timeTrackingValue.isArray()
++            || timeTrackingValue.toArray().size() != SharedConfig::TIMETYPE_NUMTRACKEDTYPES)
++            throw std::runtime_error("invalid time-tracking settings");
++        int timeTracking[SharedConfig::TIMETYPE_NUMTRACKEDTYPES];
++        for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i) {
++            const QJsonValue value = timeTrackingValue.toArray().at(i);
++            if (!value.isDouble() || value.toDouble() < -1 || value.toDouble() > 1000000000
++                || value.toDouble() != static_cast<int>(value.toDouble()))
++                throw std::runtime_error("invalid time-tracking value");
++            timeTracking[i] = static_cast<int>(value.toDouble());
++        }
++        const int gameSpecificTiming = integer("gameSpecificTiming", 0, 3);
++        const int gameSpecificSync = integer("gameSpecificSync", 0, 0x3f);
++        if (!straceEventsValue.isString() || straceEventsValue.toString().size() > 65536)
++            throw std::runtime_error("invalid strace event expression");
++        if ((audioFrequency != 0 && audioFrequency != 8000 && audioFrequency != 11025
++             && audioFrequency != 12000 && audioFrequency != 16000 && audioFrequency != 22050
++             && audioFrequency != 24000 && audioFrequency != 32000 && audioFrequency != 44100
++             && audioFrequency != 48000)
++            || (audioBitdepth != 0 && audioBitdepth != 8 && audioBitdepth != 16
++                && audioBitdepth != 32)
++            || (audioChannels != 0 && audioChannels != 1 && audioChannels != 2)
++            || audioGain < 0 || audioGain > 1
++            || ((screenWidth == 0) != (screenHeight == 0)))
++            throw std::runtime_error("runtime audio or video setting out of range");
++        const int asyncEvents = integer("asyncEvents", 0, 0x3f);
++        if ((savestateSettings & ~0x39) != 0)
++            throw std::runtime_error("invalid savestate flags");
++
++        SharedConfig &config = context->config.sc;
++        config.locale = locale;
++        config.cpu_cores = cpuCores;
++        config.prevent_savefiles = preventSavefiles;
++        config.virtual_steam = virtualSteam;
++        config.savestate_settings = savestateSettings;
++        config.wait_timeout = waitTimeout;
++        config.sleep_handling = sleepHandling;
++        config.async_events = asyncEvents;
++        config.mouse_support = mouseSupport;
++        context->config.mouse_warp = warpMouse;
++        config.mouse_prevent_warp = preventMouseWarp;
++        config.nb_controllers = controllers;
++        config.audio_frequency = audioFrequency;
++        config.audio_bitdepth = audioBitdepth;
++        config.audio_channels = audioChannels;
++        config.audio_gain = static_cast<float>(audioGain);
++        config.audio_mute = audioMute;
++        config.audio_disabled = audioDisabled;
++        config.openal_soft = openalSoft;
++        config.screen_width = screenWidth;
++        config.screen_height = screenHeight;
++        config.osd = osd;
++        config.osd_encode = osdEncode;
++        config.opengl_soft = openglSoft;
++        config.opengl_quality = openglQuality;
++        config.debug_state =
++            (uncontrolledTime ? SharedConfig::DEBUG_UNCONTROLLED_TIME : 0)
++            | (nativeEvents ? SharedConfig::DEBUG_NATIVE_EVENTS : 0)
++            | (mainFirstThread ? SharedConfig::DEBUG_MAIN_FIRST_THREAD : 0)
++            | (nativeFileIO ? SharedConfig::DEBUG_NATIVE_FILEIO : 0)
++            | (nativeInternet ? SharedConfig::DEBUG_NATIVE_INET : 0);
++        config.sigint_upon_launch = sigintUponLaunch;
++        config.logging_status = loggingStatus;
++        config.logging_level = static_cast<LogLevel>(loggingLevel);
++        config.logging_include_flags = loggingIncludeFlags;
++        config.logging_exclude_flags = loggingExcludeFlags;
++        context->config.strace_events = straceEventsValue.toString().toStdString();
++        config.game_specific_timing = gameSpecificTiming;
++        config.game_specific_sync = gameSpecificSync;
++        context->config.allow_downloads = allowDownloads;
++        for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i)
++            config.main_gettimes_threshold[i] = timeTracking[i];
++        context->config.sc_modified = true;
++        context->config.save(context->gamepath);
++        result["saved"] = true;
++    }
++    else if (cmd == "executable.options.get") {
++        QJsonArray environment;
++        for (const auto &entry : context->config.env_overrides) {
++            environment.append(QJsonObject{
++                {"variable", QString::fromStdString(entry.first)},
++                {"value", QString::fromStdString(entry.second)},
++            });
++        }
++        result = QJsonObject{
++            {"workingDirectory", QString::fromStdString(context->config.rundir.string())},
++            {"libraryPath", QString::fromStdString(context->config.libdir.string())},
++            {"useProton", context->config.use_proton},
++            {"protonPath", QString::fromStdString(context->config.proton_path.string())},
++            {"environment", environment},
++        };
++    }
++    else if (cmd == "executable.options.set") {
++        const QJsonValue settingsValue = request.value("settings");
++        if (!settingsValue.isObject())
++            throw std::runtime_error("invalid executable options");
++        const QJsonObject settings = settingsValue.toObject();
++        const QJsonValue workingDirectory = settings.value("workingDirectory");
++        const QJsonValue libraryPath = settings.value("libraryPath");
++        const QJsonValue protonPath = settings.value("protonPath");
++        const QJsonValue useProton = settings.value("useProton");
++        const QJsonValue environmentValue = settings.value("environment");
++        if (!workingDirectory.isString() || workingDirectory.toString().size() > 65536
++            || !libraryPath.isString() || libraryPath.toString().size() > 65536
++            || !protonPath.isString() || protonPath.toString().size() > 65536
++            || !useProton.isBool() || !environmentValue.isArray()
++            || environmentValue.toArray().size() > 1024)
++            throw std::runtime_error("invalid executable options fields");
++
++        std::vector<std::pair<std::string, std::string>> overrides;
++        overrides.reserve(static_cast<size_t>(environmentValue.toArray().size()));
++        for (const QJsonValue &entryValue : environmentValue.toArray()) {
++            if (!entryValue.isObject())
++                throw std::runtime_error("invalid environment override");
++            const QJsonObject entry = entryValue.toObject();
++            const QJsonValue nameValue = entry.value("variable");
++            const QJsonValue valueValue = entry.value("value");
++            if (!nameValue.isString() || !valueValue.isString()
++                || nameValue.toString().size() > 4096 || valueValue.toString().size() > 65536)
++                throw std::runtime_error("invalid environment override fields");
++            const QByteArray name = nameValue.toString().toLatin1();
++            if (name.isEmpty()
++                || !((name.at(0) >= 'A' && name.at(0) <= 'Z')
++                     || (name.at(0) >= 'a' && name.at(0) <= 'z') || name.at(0) == '_'))
++                throw std::runtime_error("invalid environment variable name");
++            for (const char character : name) {
++                if (!((character >= 'A' && character <= 'Z')
++                      || (character >= 'a' && character <= 'z')
++                      || (character >= '0' && character <= '9') || character == '_'))
++                    throw std::runtime_error("invalid environment variable name");
++            }
++            overrides.emplace_back(nameValue.toString().toStdString(),
++                                   valueValue.toString().toStdString());
++        }
++
++        context->config.rundir = workingDirectory.toString().toStdString();
++        context->config.libdir = libraryPath.toString().toStdString();
++        context->config.proton_path = protonPath.toString().toStdString();
++        context->config.use_proton = useProton.toBool();
++        context->config.env_overrides = std::move(overrides);
++        context->config.save(context->gamepath);
++        result["saved"] = true;
++    }
+@@ -355,2 +820,0 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
+-        mainWindow->windowManager->showNativeWindow(request.value("window").toString().toStdString());
+-    }
+@@ -442,0 +906,87 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
++        const SharedConfig &config = context->config.sc;
++        const bool customFramerate = config.video_framerate_num > 0;
++        const bool customResolution = config.video_width > 0;
++        result = QJsonObject{
++            {"path", context->config.dumpfile.empty()
++                         ? QString::fromStdString(context->gamepath.string())
++                         : QString::fromStdString(context->config.dumpfile)},
++            {"videoCodec", config.video_codec},
++            {"videoBitrate", config.video_bitrate},
++            {"audioCodec", config.audio_codec},
++            {"audioBitrate", config.audio_bitrate},
++            {"ffmpegOptions", QString::fromStdString(context->config.ffmpegoptions)},
++            {"customFramerate", customFramerate},
++            {"framerateNum", static_cast<int>(customFramerate ? config.video_framerate_num
++                                                              : config.initial_framerate_num)},
++            {"framerateDen", static_cast<int>(customFramerate ? config.video_framerate_den
++                                                              : config.initial_framerate_den)},
++            {"customResolution", customResolution},
++            {"width", customResolution ? config.video_width : config.screen_width},
++            {"height", customResolution ? config.video_height : config.screen_height},
++            {"videoFilter", config.video_filter},
++        };
++    }
++    else if (cmd == "encode.config.set") {
++        const QJsonValue settingsValue = request.value("settings");
++        if (!settingsValue.isObject())
++            throw std::runtime_error("invalid encoder settings");
++        const QJsonObject settings = settingsValue.toObject();
++        const auto integer = [&settings](const char *key, int minimum, int maximum) {
++            const QJsonValue value = settings.value(QLatin1String(key));
++            if (!value.isDouble())
++                throw std::runtime_error("invalid encoder setting integer");
++            const double number = value.toDouble();
++            if (number < minimum || number > maximum || number != static_cast<int>(number))
++                throw std::runtime_error("encoder setting integer out of range");
++            return static_cast<int>(number);
++        };
++        const auto boolean = [&settings](const char *key) {
++            const QJsonValue value = settings.value(QLatin1String(key));
++            if (!value.isBool())
++                throw std::runtime_error("invalid encoder setting boolean");
++            return value.toBool();
++        };
++        const QJsonValue pathValue = settings.value("path");
++        const QJsonValue optionsValue = settings.value("ffmpegOptions");
++        if (!pathValue.isString() || pathValue.toString().size() > 65536
++            || !optionsValue.isString() || optionsValue.toString().size() > 65536)
++            throw std::runtime_error("invalid encoder path or options");
++        const int videoCodec = integer("videoCodec", 0, 4);
++        const int videoBitrate = integer("videoBitrate", 0, 1000000000);
++        const int audioCodec = integer("audioCodec", 0, 3);
++        const int audioBitrate = integer("audioBitrate", 0, 1000000000);
++        const bool customFramerate = boolean("customFramerate");
++        const int framerateNum = integer("framerateNum", 0, 1000000000);
++        const int framerateDen = integer("framerateDen", 0, 1000000000);
++        if (customFramerate && (framerateNum == 0 || framerateDen == 0))
++            throw std::runtime_error("custom framerate must be positive");
++        const bool customResolution = boolean("customResolution");
++        const int width = integer("width", 0, 1000000000);
++        const int height = integer("height", 0, 1000000000);
++        const int videoFilter = integer("videoFilter", 0, 2);
++        if (customResolution && (width == 0 || height == 0))
++            throw std::runtime_error("custom resolution must be positive");
++
++        context->config.dumpfile = pathValue.toString().toStdString();
++        context->config.dumpfile_modified = true;
++        context->config.sc.video_codec = videoCodec;
++        context->config.sc.video_bitrate = videoBitrate;
++        context->config.sc.audio_codec = audioCodec;
++        context->config.sc.audio_bitrate = audioBitrate;
++        context->config.ffmpegoptions = optionsValue.toString().toStdString();
++        context->config.sc.video_framerate_num = customFramerate ? framerateNum : 0;
++        context->config.sc.video_framerate_den = customFramerate ? framerateDen : 0;
++        context->config.sc.video_width = customResolution ? width : 0;
++        context->config.sc.video_height = customResolution ? height : 0;
++        context->config.sc.video_filter = customResolution ? videoFilter : 0;
++        context->config.sc_modified = true;
++        result["saved"] = true;
++    }
++    else if (cmd == "encode.config.default") {
++        const QJsonValue value = request.value("ffmpegOptions");
++        if (!value.isString() || value.toString().size() > 65536)
++            throw std::runtime_error("invalid default encoder options");
++        context->config.ffmpegoptions = value.toString().toStdString();
++        context->config.saveDefaultFfmpeg(context->gamepath);
++        result["saved"] = true;
++    }
+@@ -487,0 +1039,110 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
++    else if (cmd == "inputs.mapping.get" || cmd == "inputs.mapping.set") {
++        KeyMapping &mapping = *context->config.km;
++        if (cmd == "inputs.mapping.set") {
++            if (context->status != Context::INACTIVE)
++                throw std::runtime_error("stop the game before editing input mappings");
++            const int group = request.value("group").toInt(-2);
++            const int row = request.value("row").toInt(-1);
++            const bool hotkey = group == -1;
++            if (group < -1 || group >= KeyMapping::INPUTLIST_ANALOG || row < 0
++                || static_cast<size_t>(row) >= (hotkey ? mapping.hotkey_list.size() : mapping.input_list[group].size()))
++                throw std::runtime_error("invalid input mapping row");
++
++            const QString action = request.value("action").toString();
++            if (action == "default") {
++                if (hotkey)
++                    mapping.default_hotkey(row);
++                else
++                    mapping.default_input(group, row);
++            } else if (action == "assign" || action == "disable") {
++                keysym_t symbol = 0;
++                if (action == "assign") {
++                    const int nativeKey = request.value("nativeKey").toInt();
++                    constexpr int shift = Qt::ShiftModifier;
++                    constexpr int control = Qt::ControlModifier;
++                    constexpr int alt = Qt::AltModifier;
++                    constexpr int meta = Qt::MetaModifier;
++                    const int modifiers = request.value("modifiers").toInt(-1);
++                    if (nativeKey <= 0 || (modifiers & ~(shift | control | alt | meta)))
++                        throw std::runtime_error("invalid input mapping key");
++                    symbol = mapping.nativeToKeysym(nativeKey);
++                    if (hotkey) {
++                        if (mapping.is_modifier(symbol))
++                            throw std::runtime_error("a hotkey needs a non-modifier key");
++                        if (modifiers & shift) symbol |= XK_Shift_Flag;
++                        if (modifiers & control) symbol |= XK_Control_Flag;
++                        if (modifiers & alt) symbol |= XK_Alt_Flag;
++                        if (modifiers & meta) symbol |= XK_Meta_Flag;
++                    }
++                }
++                if (hotkey)
++                    mapping.reassign_hotkey(row, symbol);
++                else
++                    mapping.reassign_input(group, row, symbol);
++            } else {
++                throw std::runtime_error("unknown input mapping action");
++            }
++            context->config.save(context->gamepath);
++        }
++
++        QJsonArray groups;
++        QJsonArray hotkeys;
++        for (const HotKey &hotkey : mapping.hotkey_list) {
++            const auto it = std::find_if(mapping.hotkey_mapping.begin(), mapping.hotkey_mapping.end(),
++                                         [&hotkey](const auto &entry) { return entry.second == hotkey; });
++            const QString binding = it == mapping.hotkey_mapping.end() ? QString()
++                : QString::fromStdString(mapping.input_description_mod(it->first));
++            hotkeys.append(QJsonObject{{"label", QString::fromStdString(hotkey.description)}, {"binding", binding}});
++        }
++        groups.append(hotkeys);
++        for (int group = 0; group < KeyMapping::INPUTLIST_ANALOG; ++group) {
++            QJsonArray rows;
++            for (const SingleInput &input : mapping.input_list[group]) {
++                const auto it = std::find_if(mapping.input_mapping.begin(), mapping.input_mapping.end(),
++                                             [&input](const auto &entry) { return entry.second == input; });
++                const QString binding = it == mapping.input_mapping.end() ? QString()
++                    : QString::fromStdString(mapping.input_description(it->first));
++                rows.append(QJsonObject{{"label", QString::fromStdString(input.description)}, {"binding", binding}});
++            }
++            groups.append(rows);
++        }
++        result["groups"] = groups;
++    }
++    else if (cmd == "controller.inputs.getAll") {
++        ControllerTabWindow *controllerWindow = mainWindow->windowManager->controllerTabWindow();
++        QJsonArray controllers;
++        for (int controller = 0; controller < AllInputs::MAXJOYS; ++controller) {
++            const ControllerInputs inputs = controllerWindow->inputsForIpc(controller);
++            QJsonArray axes;
++            for (short axis : inputs.axes)
++                axes.append(axis);
++            controllers.append(QJsonObject{
++                {"axes", axes},
++                {"buttons", static_cast<int>(inputs.buttons)},
++            });
++        }
++        result["controllers"] = controllers;
++    }
++    else if (cmd == "controller.inputs.set") {
++        const qint64 controller = intValue(request, "controller", -1);
++        const QJsonValue axesValue = request.value("axes");
++        const qint64 buttons = intValue(request, "buttons", -1);
++        if (controller < 0 || controller >= AllInputs::MAXJOYS || !axesValue.isArray()
++            || axesValue.toArray().size() != ControllerInputs::MAXAXES
++            || buttons < 0 || buttons > 32767)
++            throw std::runtime_error("invalid controller input");
++        ControllerInputs inputs;
++        inputs.clear();
++        const QJsonArray axes = axesValue.toArray();
++        for (int i = 0; i < axes.size(); ++i) {
++            const QJsonValue value = axes.at(i);
++            if (!value.isDouble() || value.toDouble() < -32768 || value.toDouble() > 32767
++                || value.toDouble() != static_cast<int>(value.toDouble()))
++                throw std::runtime_error("invalid controller axis");
++            inputs.axes[i] = static_cast<short>(value.toDouble());
++        }
++        inputs.buttons = static_cast<unsigned short>(buttons);
++        mainWindow->windowManager->controllerTabWindow()->setInputsFromIpc(
++            inputs, static_cast<int>(controller));
++        result["updated"] = true;
++    }
+@@ -488,0 +1149,75 @@ QJsonObject IpcServer::handle(const QJsonObject &request)
++        MovieFileChangeLog *changeLog = mainWindow->gameLoop->movie.changelog;
++        if (!changeLog)
++            throw std::runtime_error("no change log");
++        QJsonArray actions;
++        actions.append(QStringLiteral("--- start ---"));
++        for (int i = 0; i < changeLog->count(); ++i)
++            actions.append(changeLog->command(i)->text());
++        result["actions"] = actions;
++        result["index"] = changeLog->index();
++    }
++    else if (cmd == "editor.changeLog.goto") {
++        MovieFileChangeLog *changeLog = mainWindow->gameLoop->movie.changelog;
++        const qint64 target = intValue(request, "index", -1);
++        if (!changeLog || target < 0 || target > changeLog->count())
++            throw std::runtime_error("change log index out of range");
++        while (changeLog->index() > target && changeLog->undo()) {}
++        while (changeLog->index() < target && changeLog->redo()) {}
++        result["index"] = changeLog->index();
++    }
++
++    else if (cmd == "editor.undo") {
++        mainWindow->gameLoop->movie.changelog->undo();
++    }
++    else if (cmd == "editor.redo") {
++        mainWindow->gameLoop->movie.changelog->redo();
++    }
++    else if (cmd == "editor.events.get") {
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        const qint64 frame = intValue(request, "frame", -1);
++        if (!movie.inputs || !movie.editor)
++            throw std::runtime_error("no movie loaded");
++        if (frame < 0 || static_cast<uint64_t>(frame) >= movie.inputs->nbFrames())
++            throw std::runtime_error("frame out of range");
++        const AllInputs inputs = movie.inputs->getInputs(static_cast<uint64_t>(frame));
++        QJsonArray events;
++        for (const InputEvent &event : inputs.events) {
++            events.append(QJsonObject{
++                {"type", event.type},
++                {"which", static_cast<double>(event.which)},
++                {"value", event.value},
++            });
++        }
++        result["events"] = events;
++    }
++    else if (cmd == "editor.events.set") {
++        MovieFile &movie = mainWindow->gameLoop->movie;
++        const qint64 frame = intValue(request, "frame", -1);
++        if (!movie.inputs || !movie.editor)
++            throw std::runtime_error("no movie loaded");
++        if (frame < 0 || static_cast<uint64_t>(frame) >= movie.inputs->nbFrames())
++            throw std::runtime_error("frame out of range");
++        const QJsonValue value = request.value("events");
++        if (!value.isArray() || value.toArray().size() > 10000)
++            throw std::runtime_error("invalid frame events");
++        AllInputs inputs = movie.inputs->getInputs(static_cast<uint64_t>(frame));
++        inputs.events.clear();
++        for (const QJsonValue &entryValue : value.toArray()) {
++            if (!entryValue.isObject())
++                throw std::runtime_error("invalid frame event");
++            const QJsonObject entry = entryValue.toObject();
++            SingleInput input;
++            input.type = entry.value("type").toInt(-2);
++            input.which = static_cast<unsigned int>(entry.value("which").toDouble(-1));
++            if (!input.isValid())
++                throw std::runtime_error("invalid frame event input");
++            inputs.events.push_back({
++                input.type,
++                input.which,
++                entry.value("value").toInt(0),
++            });
++        }
++        inputs.processEvents();
++        movie.inputs->setInputs(inputs, static_cast<uint64_t>(frame));
++        result["eventCount"] = static_cast<int>(inputs.events.size());
++    }
+@@ -517,0 +1254,5 @@ QJsonObject IpcServer::handleState()
++    state["stopAction"] = context->status == Context::QUITTING ? "kill" : "stop";
++    state["encodeRunning"] = context->config.sc.av_dumping;
++    state["forceSoftwareRendering"] = context->config.sc.opengl_soft;
++    state["muteAudio"] = context->config.sc.audio_mute;
++    state["gameWindowId"] = static_cast<int>(context->game_window);
+diff --git i/src/program/ui/WindowManager.h w/src/program/ui/WindowManager.h
+index 1f15f3d..9ad7c21 100644
+--- i/src/program/ui/WindowManager.h
++++ w/src/program/ui/WindowManager.h
+@@ -44,0 +45 @@
++    friend class IpcServer;
+diff --git i/src/program/ui/ControllerTabWindow.h w/src/program/ui/ControllerTabWindow.h
+index b93d785..c11a7f1 100644
+--- i/src/program/ui/ControllerTabWindow.h
++++ w/src/program/ui/ControllerTabWindow.h
+@@ -27,0 +28 @@
++#include <QtCore/QMutex>
+@@ -51,0 +52,2 @@
++    void setInputsFromIpc(const ControllerInputs &inputs, int controller_id);
++    ControllerInputs inputsForIpc(int controller_id);
+@@ -53,0 +56,4 @@
++private:
++    QMutex m_ipcInputsMutex;
++    std::array<ControllerInputs, AllInputs::MAXJOYS> m_ipcInputs;
++    std::array<bool, AllInputs::MAXJOYS> m_ipcInputsSet{};
+diff --git i/src/program/ui/ControllerTabWindow.cpp w/src/program/ui/ControllerTabWindow.cpp
+index 5fc9f43..6b211a3 100644
+--- i/src/program/ui/ControllerTabWindow.cpp
++++ w/src/program/ui/ControllerTabWindow.cpp
+@@ -35,0 +36 @@
++#include <QtCore/QMutexLocker>
+@@ -39,0 +41,2 @@
++    for (ControllerInputs &inputs : m_ipcInputs)
++        inputs.clear();
+@@ -107,2 +110,6 @@ void ControllerTabWindow::slotSetInputs(ControllerInputs &ci, int j)
+-    if (!isVisible())
+-        return;
++    if (!isVisible()) {
++        QMutexLocker lock(&m_ipcInputsMutex);
++        if (m_ipcInputsSet[j])
++            ci = m_ipcInputs[j];
++        return;
++    }
+@@ -139,0 +145,26 @@
++void ControllerTabWindow::setInputsFromIpc(const ControllerInputs &inputs, int controller_id)
++{
++    {
++        QMutexLocker lock(&m_ipcInputsMutex);
++        m_ipcInputs[controller_id] = inputs;
++        m_ipcInputsSet[controller_id] = true;
++    }
++    if (isVisible())
++        slotGetInputs(inputs, controller_id);
++}
++
++ControllerInputs ControllerTabWindow::inputsForIpc(int controller_id)
++{
++    if (isVisible()) {
++        ControllerInputs inputs;
++        inputs.clear();
++        slotSetInputs(inputs, controller_id);
++        return inputs;
++    }
++    QMutexLocker lock(&m_ipcInputsMutex);
++    if (m_ipcInputsSet[controller_id])
++        return m_ipcInputs[controller_id];
++    ControllerInputs inputs;
++    inputs.clear();
++    return inputs;
++}
+diff --git a/src/program/Config.cpp b/src/program/Config.cpp
+--- a/src/program/Config.cpp
++++ b/src/program/Config.cpp
+@@ -197,6 +197,16 @@ void Config::save(const std::filesystem::path& gamepath) {
+         settings.setValue("keysym", hmap.first);
+         settings.setValue("hotkey", QVariant::fromValue(hmap.second));
+     }
++    /* Keep explicitly disabled defaults when loading the saved map over defaults. */
++    for (const HotKey &hotkey : km->hotkey_list) {
++        const auto present = std::any_of(km->hotkey_mapping.begin(), km->hotkey_mapping.end(),
++                                        [&hotkey](const auto &entry) { return entry.second == hotkey; });
++        if (hotkey.default_input.type != SingleInput::IT_KEYBOARD || present)
++            continue;
++        settings.setArrayIndex(i++);
++        settings.setValue("keysym", 0);
++        settings.setValue("hotkey", QVariant::fromValue(hotkey));
++    }
+     settings.endArray();
+ 
+     settings.remove("inputs");
+@@ -425,8 +435,9 @@
+     }
+     settings.endArray();
+ 
++    const bool hasInputMapping = settings.contains("inputs/size");
+     size = settings.beginReadArray("inputs");
+-    if (size > 0)
++    if (hasInputMapping)
+         km->input_mapping.clear();
+     for (int i = 0; i < size; ++i) {
+         settings.setArrayIndex(i);
+diff --git a/src/program/ui/MainWindow.cpp b/src/program/ui/MainWindow.cpp
+--- a/src/program/ui/MainWindow.cpp
++++ b/src/program/ui/MainWindow.cpp
+@@ -1291,6 +1291,10 @@
+ void MainWindow::applyLaunchTimeSettings()
+ {
++    /* The IPC client supplies launch settings directly to the movie and config. */
++    if (context->ipc_mode)
++        return;
++
+     gameLoop->movie.header->authors = authorField->text().toStdString();
+ 
+     context->config.sc.initial_framerate_num = fpsNumField->value();
+     context->config.sc.initial_framerate_den = fpsDenField->value();
+diff --git a/src/program/KeyMappingXcb.h b/src/program/KeyMappingXcb.h
+--- a/src/program/KeyMappingXcb.h
++++ b/src/program/KeyMappingXcb.h
+@@ -73,0 +74 @@
++        xcb_atom_t previewRectAtom = XCB_ATOM_NONE;
+diff --git a/src/program/KeyMappingXcb.cpp b/src/program/KeyMappingXcb.cpp
+--- a/src/program/KeyMappingXcb.cpp
++++ b/src/program/KeyMappingXcb.cpp
+@@ -37,0 +38,6 @@
++    constexpr char name[] = "_TASUI_PREVIEW_RECT";
++    const auto atomCookie = xcb_intern_atom(conn, false, sizeof(name) - 1, name);
++    if (auto *atom = xcb_intern_atom_reply(conn, atomCookie, nullptr)) {
++        previewRectAtom = atom->atom;
++        free(atom);
++    }
+@@ -287,0 +294 @@
++    xcb_get_property_cookie_t preview_cookie{};
+@@ -290,0 +298,2 @@
++        if (previewRectAtom)
++            preview_cookie = xcb_get_property(conn, false, window, previewRectAtom, XCB_ATOM_INTEGER, 0, 6);
+@@ -408 +417,27 @@
+-        if (sc.mouse_mode_relative) {
++        int32_t rect[6]{};
++        if (previewRectAtom) {
++            auto *preview = xcb_get_property_reply(conn, preview_cookie, nullptr);
++            if (preview && preview->format == 32 && xcb_get_property_value_length(preview) == sizeof(rect))
++                std::memcpy(rect, xcb_get_property_value(preview), sizeof(rect));
++            free(preview);
++        }
++
++        bool captureMouseButtons = true;
++        if (rect[0] >= -65535 && rect[0] <= 65535 && rect[1] >= -65535 && rect[1] <= 65535
++            && rect[2] > 0 && rect[2] <= 65535 && rect[3] > 0 && rect[3] <= 65535
++            && rect[4] > 0 && rect[4] <= 65535 && rect[5] > 0 && rect[5] <= 65535) {
++            const int x = pointer_reply->win_x - rect[0];
++            const int y = pointer_reply->win_y - rect[1];
++            captureMouseButtons = x >= 0 && x < rect[2] && y >= 0 && y < rect[3];
++            const int centerX = sc.mouse_mode_relative ? rect[2] / 2 : 0;
++            const int centerY = sc.mouse_mode_relative ? rect[3] / 2 : 0;
++            ai.pointer->x = static_cast<int64_t>(x - centerX) * rect[4] / rect[2];
++            ai.pointer->y = static_cast<int64_t>(y - centerY) * rect[5] / rect[3];
++            if (sc.mouse_mode_relative) {
++                xcb_discard_reply(conn, geometry_cookie.sequence);
++                if (mouse_warp)
++                    xcb_warp_pointer(conn, XCB_NONE, window, 0, 0, 0, 0,
++                                     rect[0] + centerX, rect[1] + centerY);
++            }
++        }
++        else if (sc.mouse_mode_relative) {
+@@ -431,9 +466,10 @@
+-        if (pointer_reply->mask & XCB_BUTTON_MASK_1)
++        uint16_t buttons = captureMouseButtons ? pointer_reply->mask : 0;
++        if (buttons & XCB_BUTTON_MASK_1)
+             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B1);
+-        if (pointer_reply->mask & XCB_BUTTON_MASK_2)
++        if (buttons & XCB_BUTTON_MASK_2)
+             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B2);
+-        if (pointer_reply->mask & XCB_BUTTON_MASK_3)
++        if (buttons & XCB_BUTTON_MASK_3)
+             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B3);
+-        if (pointer_reply->mask & XCB_BUTTON_MASK_4)
++        if (buttons & XCB_BUTTON_MASK_4)
+             ai.pointer->mask |= (0x1u << SingleInput::POINTER_B4);
+-        if (pointer_reply->mask & XCB_BUTTON_MASK_5)
++        if (buttons & XCB_BUTTON_MASK_5)

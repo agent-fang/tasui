@@ -5,7 +5,9 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
+#include <QWindow>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 
 #include <functional>
@@ -24,12 +26,26 @@ class Backend : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(InputModel *inputModel READ inputModel CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QString alertText READ alertText NOTIFY alertChanged)
     Q_PROPERTY(QString initialGame READ initialGame CONSTANT)
     Q_PROPERTY(QString initialMovie READ initialMovie CONSTANT)
     Q_PROPERTY(QVariantList markers READ markers NOTIFY markersChanged)
     Q_PROPERTY(QVariantList availableInputs READ availableInputs NOTIFY availableInputsChanged)
-    Q_PROPERTY(QString previewSource READ previewSource NOTIFY previewChanged)
-    Q_PROPERTY(QString alertText READ alertText NOTIFY alertChanged)
+    Q_PROPERTY(QVariantList frameEvents READ frameEvents NOTIFY frameEventsChanged)
+    Q_PROPERTY(QVariantMap movieSettings READ movieSettings NOTIFY movieSettingsChanged)
+    Q_PROPERTY(QString movieAnnotations READ movieAnnotations NOTIFY movieAnnotationsChanged)
+    Q_PROPERTY(QVariantMap encodeConfig READ encodeConfig NOTIFY encodeConfigChanged)
+    Q_PROPERTY(QVariantMap executableOptions READ executableOptions NOTIFY executableOptionsChanged)
+    Q_PROPERTY(QVariantMap runtimeSettings READ runtimeSettings NOTIFY runtimeSettingsChanged)
+    Q_PROPERTY(QVariantMap moviePreferences READ moviePreferences NOTIFY moviePreferencesChanged)
+    Q_PROPERTY(QVariantMap pathSettings READ pathSettings NOTIFY pathSettingsChanged)
+    Q_PROPERTY(QWindow *gameWindow READ gameWindow NOTIFY gameWindowChanged)
+    Q_PROPERTY(QStringList recentGamePaths READ recentGamePaths NOTIFY recentPathsChanged)
+    Q_PROPERTY(QStringList recentMoviePaths READ recentMoviePaths NOTIFY recentPathsChanged)
+    Q_PROPERTY(QVariantList changeLogEntries READ changeLogEntries NOTIFY changeLogChanged)
+    Q_PROPERTY(int changeLogIndex READ changeLogIndex NOTIFY changeLogChanged)
+    Q_PROPERTY(QVariantList controllerInputs READ controllerInputs NOTIFY controllerInputsChanged)
+    Q_PROPERTY(QVariantList inputMappings READ inputMappings NOTIFY inputMappingsChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -44,8 +60,22 @@ public:
     QString initialMovie() const { return m_initialMovie; }
     QVariantList markers() const { return m_markers; }
     QVariantList availableInputs() const { return m_availableInputs; }
-    QString previewSource() const { return m_previewSource; }
+    QWindow *gameWindow() const { return m_gameWindow; }
+    QVariantList frameEvents() const { return m_frameEvents; }
     QString alertText() const { return m_alertText; }
+    QVariantMap movieSettings() const { return m_movieSettings; }
+    QString movieAnnotations() const { return m_movieAnnotations; }
+    QVariantMap encodeConfig() const { return m_encodeConfig; }
+    QVariantMap executableOptions() const { return m_executableOptions; }
+    QVariantMap runtimeSettings() const { return m_runtimeSettings; }
+    QVariantMap moviePreferences() const { return m_moviePreferences; }
+    QVariantMap pathSettings() const { return m_pathSettings; }
+    QStringList recentGamePaths() const { return m_recentGamePaths; }
+    QStringList recentMoviePaths() const { return m_recentMoviePaths; }
+    QVariantList changeLogEntries() const { return m_changeLogEntries; }
+    int changeLogIndex() const { return m_changeLogIndex; }
+    QVariantList controllerInputs() const { return m_controllerInputs; }
+    QVariantList inputMappings() const { return m_inputMappings; }
 
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
@@ -53,6 +83,7 @@ public:
     Q_INVOKABLE void startSession(const QVariantMap &options);
     Q_INVOKABLE void attachToBackend(const QString &path);
     Q_INVOKABLE void stopSession();
+    Q_INVOKABLE void stopGame();
     Q_INVOKABLE void pause(bool paused);
     Q_INVOKABLE void frameAdvance();
     Q_INVOKABLE void setFastForward(bool on);
@@ -65,11 +96,9 @@ public:
     Q_INVOKABLE void removeFrames(int frame, int count);
     Q_INVOKABLE void undoEditor();
     Q_INVOKABLE void redoEditor();
-    Q_INVOKABLE void editFrameEvents(int frame);
     Q_INVOKABLE void browseGame();
     Q_INVOKABLE void browseMovie();
     Q_INVOKABLE QString defaultMoviePath(const QString &game) const;
-    Q_INVOKABLE void showNative(const QString &name);
     Q_INVOKABLE void setSpeed(int divisor);
     Q_INVOKABLE void takeScreenshot();
     Q_INVOKABLE void addMarker(int frame, const QString &text);
@@ -78,6 +107,7 @@ public:
     Q_INVOKABLE void toggleEncode();
     Q_INVOKABLE void setAutoRestart(bool on);
     Q_INVOKABLE void setPauseAtFrame(int frame);
+    Q_INVOKABLE void setMovieSkipSettings(bool on);
     Q_INVOKABLE void setFastForwardMode(int mode);
     Q_INVOKABLE void setFastForwardRender(int render);
     Q_INVOKABLE void exportMovie(const QString &path);
@@ -89,6 +119,36 @@ public:
     Q_INVOKABLE void clearAlert() { m_alertText.clear(); emit alertChanged(); }
     Q_INVOKABLE void requestAvailableInputs();
     Q_INVOKABLE void addColumn(int type, int which, const QString &description);
+    Q_INVOKABLE void loadFrameEvents(int frame);
+    Q_INVOKABLE void saveFrameEvents(int frame);
+    Q_INVOKABLE void addFrameEvent(int index = -1);
+    Q_INVOKABLE void removeFrameEvent(int index);
+    Q_INVOKABLE void clearFrameEvents();
+    Q_INVOKABLE void setFrameEvent(int index, const QString &field, int value);
+    Q_INVOKABLE void loadMovieSettings();
+    Q_INVOKABLE void saveMovieSettings(const QVariantMap &settings);
+    Q_INVOKABLE void saveAnnotations(const QString &text);
+    Q_INVOKABLE void loadAnnotations();
+    Q_INVOKABLE void loadEncodeConfig();
+    Q_INVOKABLE void saveEncodeConfig(const QVariantMap &settings);
+    Q_INVOKABLE void saveDefaultEncodeConfig(const QString &options);
+    Q_INVOKABLE void loadExecutableOptions();
+    Q_INVOKABLE void saveExecutableOptions(const QVariantMap &settings);
+    Q_INVOKABLE void loadRuntimeSettings();
+    Q_INVOKABLE void saveRuntimeSettings(const QVariantMap &settings);
+    Q_INVOKABLE void loadMoviePreferences();
+    Q_INVOKABLE void saveMoviePreferences(const QVariantMap &settings);
+    Q_INVOKABLE void loadPathSettings();
+    Q_INVOKABLE void savePathSettings(const QVariantMap &settings);
+    Q_INVOKABLE void loadChangeLog();
+    Q_INVOKABLE void moveChangeLog(int index);
+    Q_INVOKABLE void loadControllerInputs();
+    Q_INVOKABLE void setControllerInputs(int controller, const QVariantMap &inputs);
+    Q_INVOKABLE void loadInputMappings();
+    Q_INVOKABLE void updateInputMapping(int group, int row, const QString &action);
+    Q_INVOKABLE void beginInputMappingCapture(int group, int row);
+    Q_INVOKABLE void cancelInputMappingCapture();
+    Q_INVOKABLE void rememberPath(const QString &kind, const QString &path);
 
 signals:
     void stateChanged();
@@ -98,7 +158,20 @@ signals:
     void pathBrowsed(const QString &kind, const QString &path);
     void markersChanged();
     void availableInputsChanged();
-    void previewChanged();
+    void gameWindowChanged();
+    void frameEventsChanged();
+    void recentPathsChanged();
+    void movieSettingsChanged();
+    void movieAnnotationsChanged();
+    void encodeConfigChanged();
+    void executableOptionsChanged();
+    void runtimeSettingsChanged();
+    void moviePreferencesChanged();
+    void pathSettingsChanged();
+    void changeLogChanged();
+    void controllerInputsChanged();
+    void inputMappingsChanged();
+    void inputMappingKeyCaptured();
     void alertChanged();
     void screenshotTaken(const QString &path);
 
@@ -111,10 +184,12 @@ private:
     void onSocketConnected();
     void setError(const QString &error);
     void pollState();
-    void pollPreview();
     void fetchChunk(int generation, int start, int total);
     void setState(const QJsonObject &state);
     QString socketPath() const;
+    void updateGameWindow(quint32 windowId);
+    bool eventFilter(QObject *object, QEvent *event) override;
+    void requestInputMapping(const QString &command, const QJsonObject &args = {});
 
     InputModel *m_inputModel;
     QProcess m_process;
@@ -135,6 +210,8 @@ private:
     QString m_pendingAuthor;
     QString m_pendingDebug;
     bool m_pendingSkipSettings = false;
+    bool m_configureOnly = false;
+    bool m_playback = false;
     int m_pendingFpsNum = 60;
     int m_pendingFpsDen = 1;
     int m_pendingElapsedSec = 0;
@@ -143,9 +220,25 @@ private:
     int m_pendingRealNsec = 0;
     QVariantList m_markers;
     QVariantList m_availableInputs;
-    QString m_previewSource;
+    QVariantList m_frameEvents;
+    QVariantMap m_movieSettings;
+    QString m_movieAnnotations;
+    QVariantMap m_encodeConfig;
+    QVariantMap m_executableOptions;
+    QVariantMap m_runtimeSettings;
+    QVariantMap m_moviePreferences;
+    QVariantMap m_pathSettings;
+    QStringList m_recentGamePaths;
+    QStringList m_recentMoviePaths;
+    QVariantList m_changeLogEntries;
+    int m_changeLogIndex = 0;
+    QVariantList m_controllerInputs;
+    QVariantList m_inputMappings;
+    int m_mappingCaptureGroup = -1;
+    int m_mappingCaptureRow = -1;
     QString m_alertText;
-    QTimer *m_previewTimer;
+    quint32 m_gameWindowId = 0;
+    QWindow *m_gameWindow = nullptr;
 };
 
 #endif
