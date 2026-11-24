@@ -1,6 +1,6 @@
 # libTAS modified
 
-`libTAS modified`（二进制 `tasui`）是 libTAS 的独立 Qt6/QML 图形界面：Wayland 原生、跟随 Omarchy 主题。
+`libTAS modified`（二进制 `tasui`）是 libTAS 的独立 Qt6/QML 图形界面：跟随 Omarchy 主题，作为 XWayland（X11）窗口运行，因为嵌入的游戏窗口是 X11 窗口。启动时需要能连上 `$DISPLAY` 对应的 X socket；若会话里的 socket 名为 `X0_` 而缺少 `X0`，先执行 `ln -sfn X0_ /tmp/.X11-unix/X0`。
 
 布局：左侧输入编辑器整列，菜单栏固定在左列顶部；右侧游戏画面贴住窗口右上角，下方功能区。窗口默认按屏幕可用区域的 90% 打开（最大 1600×1000、最小 480×420，可自由缩放），宽度小于 786 时上下堆叠；游戏画面按可用空间等比缩放并加黑边，点击画面把键盘焦点交给游戏，点击其他区域交回界面。输入编辑器按原生结构排布：`Inputs / Frames / Panels / Options` 菜单、网格表格、`Frame` 与末尾 `+` 表头、右侧 `Markers` 面板、底部 `No frame selected` 状态。功能区为一行操作栏（启动、暂停、快进、速度、调试启动、保存/导出/截图/编码）加三列设置（Game execution、Movie recording、General options）。两条分隔条均可拖动调整。
 
