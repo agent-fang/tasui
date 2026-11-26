@@ -23,15 +23,15 @@
 
 ## 界面文本
 
-界面文案取自 libTAS 原有菜单、分组、控件、状态与输入编辑器文本；新增可见文案仅限功能所需的操作标识。翻译目录覆盖所有 QML `qsTr` 源文案，并保留格式占位符。
+界面文案逐项对照原生菜单、控件、提示与对话框；翻译检查覆盖 QML/C++ 字面文案和固定 libTAS 版本的动态输入标签，并校验占位符与用户自定义按键名称。
 
 ## 几何检查
 
 ```sh
-bin/test
+LIBTAS_SOURCE=/path/to/pinned/libTAS bin/test
 ```
 
-1920×1080（16:9 逻辑像素）是界面设计与验收的参考尺寸。实际窗口尺寸和位置由合成器决定。`bin/test` 通过 `TASUI_GEOMETRY` 导出可见元素的坐标、尺寸、边框与圆角，在 offscreen 平台（无需显示器）验证 480×480、800×720、1920×1080 和 2560×1440 四种布局：
+1920×1080 界面与 1280×720 游戏是布局设计母版。实际窗口的尺寸和位置由合成器决定。`bin/test` 从 `LIBTAS_SOURCE` 的固定 revision 提取并检查后端源码；独立的几何测试程序在 offscreen 平台加载与发行版相同的 QML，以 480×480、785×720、786×720、800×720、1920×1080 和 2560×1440 六种尺寸导出可见元素坐标、尺寸、边框与圆角：
 
 - 所有交互控件高度为 36 px；按钮、输入框、下拉框、数值框的填充块必须与控件矩形完全重合（上下左右误差 ≤ 0.6 px）。
 - 同一行内水平相邻、垂直重叠的控件，顶端与底端对齐（容差 0.6 px）。
@@ -40,7 +40,7 @@ bin/test
 - 预览锚点随布局缩放，完整落在主窗口内。独立游戏窗口的显示与输入由 Hyprland 实测覆盖。
 - 所有交互控件位于窗口边界内。
 
-当前结果：上述四种尺寸均通过（255 个可见元素、35 个交互控件，零失败），并确认“开始”按钮显示简体中文。
+当前结果：六种尺寸下的 34 个布局与弹层场景均通过；1920×1080 主界面功能区可见，交互控件未裁切。
 
 ## 图标与归属
 
@@ -87,7 +87,7 @@ hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
 1. 选择游戏可执行文件；电影留空时使用 `~/.local/share/tasui/<游戏名>.ltm`。
 2. 启动后会话停在首帧。取消“暂停”即可继续；点击游戏画面后，F12、F1–F10 等热键会送达游戏窗口。
 3. 输入编辑器在左侧整列：单击帧会 seek 回退/定位，双击切换布尔输入；底栏可写入数值、插入或删除帧，并管理标记。
-4. 功能菜单以 QML 对话框呈现。后端不再提供打开原生窗口的 `native.show` 命令；尚未连接 IPC 的 QML 控件不会执行原生操作。内存与调试工具（Game information、Ram Search/Watch、Hex Edit、Pointer Scan、Lua Console、Time Trace）已有界面，但后端尚未提供对应 IPC 命令。
+4. 菜单与工具以 QML 弹层呈现，操作通过有类型的 IPC 交给 libTAS 后端。内存和调试工具已接入 `tools.*` IPC；原生窗口调用 `native.show` 已移除。各界面剩余行为与验收记录见[原生界面清单](tests/native_ui_inventory.json)。
 
 ## QML 界面与功能
 
@@ -98,7 +98,7 @@ hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
 - 工具：截图、编码开关、鼠标相对模式。
 - 设置、可执行文件、电影元数据、编码、游戏信息、控制器、输入映射、输入事件、内存与调试工具的界面均为 QML；具体可执行行为以“后端协议”中的 IPC 命令为准。
 
-此清单描述界面覆盖；它不表示每个原生设置都已迁移为后端操作。未接入 IPC 的 QML 控件仅呈现界面，不修改 libTAS 状态。
+此清单描述界面覆盖，不代表所有原生操作均已验收。已实现的 IPC 命令见下方；尚未完成或验证的操作保留在[原生界面清单](tests/native_ui_inventory.json)。
 
 ## 快捷键
 
@@ -110,4 +110,6 @@ hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
 
 ## 后端协议
 
-`--ipc` 当前支持：`state`、`control.pause|fastforward|seek|frameAdvance|save|load|loadBranch|start|stop|speed|setRealtime|encode|autoRestart|pauseAtFrame|fastforwardMode|fastforwardRender|screenshot`、`input.mouseRelative`、`executable.options.get|set`、`settings.runtime.get|set`、`settings.movie.get|set`、`settings.paths.get|set`、`movie.author|annotations.get|annotations.set|skipSettings|export|initial|settings.get|settings.set|save`、`encode.config.get|set|default`、`preview.frame`、`inputs.available|addColumn|flag|meta|range|set|insert|remove`、`editor.setVisible|undo|redo|events.get|events.set`、`markers.list|add|remove`。`native.show` 和 `editor.editEvents` 已移除。
+`--ipc` 当前支持：`state`、`control.pause|fastforward|seek|frameAdvance|save|load|loadBranch|start|stop|speed|setRealtime|encode|autoRestart|pauseAtFrame|fastforwardMode|fastforwardRender|screenshot`、`input.mouseRelative`、`executable.options.get|set`、`settings.runtime.get|set`、`settings.movie.get|set`、`settings.paths.get|set`、`movie.author|annotations.get|annotations.set|skipSettings|export|initial|settings.get|settings.set|save`、`encode.config.get|set|default`、`preview.frame`、`inputs.available|addColumn|flag|meta|range|set|insert|remove`、`editor.setVisible|undo|redo|events.get|events.set`、`markers.list|add|remove`、`tools.gameInfo` 与 `tools.ramSearch.*|ramWatch.*|ramWatchEdit.*|pointerScan.*|hex.*|lua.*|trace.*`。`native.show` 和 `editor.editEvents` 已移除。
+
+`control.stop` 请求正常退出；重复发送不会强制结束。前端等待 `status=0` 和 `gameWindowId=0`。超时仍在退出时，经用户确认发送 `control.forceStop`；后端仅在 `QUITTING` 状态接受。升级前端时同时更新补丁后端。

@@ -7,7 +7,7 @@
 #include <QVector>
 
 /* Frame-by-frame game inputs, mirrored from the libTAS backend.
- * Column 0 is the frame number; the remaining columns are input columns. */
+ * Columns 0 and 1 show the savestate and frame; input columns follow. */
 class InputModel : public QAbstractTableModel
 {
     Q_OBJECT
@@ -33,11 +33,12 @@ public:
 
     int frameCount() const { return m_frameCount; }
     Q_INVOKABLE int columnType(int column) const;
+    int columnWhich(int column) const;
+    Q_INVOKABLE QString columnName(int column) const;
     int valueAt(int frame, int column) const;
     bool columnLocked(int column) const;
     Q_INVOKABLE int plusColumn() const { return m_columns.size() + 2; }
     Q_INVOKABLE int frames() const { return m_frameCount; }
-    Q_INVOKABLE QVariantList rowValues(int row) const;
     Q_INVOKABLE bool columnFlag(int column, const QString &flag) const;
     Q_INVOKABLE void setColumnFlag(int column, const QString &flag, bool on);
 
@@ -47,6 +48,7 @@ signals:
 private:
     struct Column {
         QString name;
+        QString displayName;
         int type = -1;
         int which = -1;
         bool locked = false;

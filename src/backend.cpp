@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeyEvent>
@@ -15,8 +16,10 @@
 #include <QStandardPaths>
 #include <QSettings>
 #include <QTimer>
+#include <QUrl>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -47,6 +50,7 @@ Backend::Backend(QObject *parent)
     , m_preview(hyprlandSocketPath())
     , m_pollTimer(new QTimer(this))
     , m_connectTimer(new QTimer(this))
+    , m_stopTimer(new QTimer(this))
 {
     const QSettings settings(QStringLiteral("tasui"), QStringLiteral("tasui"));
     m_recentGamePaths = settings.value(QStringLiteral("history/gamePaths")).toStringList();
@@ -57,6 +61,11 @@ Backend::Backend(QObject *parent)
         m_initialMovie = m_recentMoviePaths.constFirst();
     m_pollTimer->setInterval(100);
     connect(m_pollTimer, &QTimer::timeout, this, &Backend::pollState);
+    m_stopTimer->setSingleShot(true);
+    m_stopTimer->setInterval(5000);
+    connect(m_stopTimer, &QTimer::timeout, this, [this] {
+        setStopProgress(StopProgress::TimedOut);
+    });
     connect(m_inputModel, &InputModel::inputEdited, this, &Backend::setInput);
     connect(&m_preview, &HyprPreview::changed, this, &Backend::previewChanged);
 
@@ -85,20 +94,14 @@ Backend::Backend(QObject *parent)
         m_preview.setWindowId(0);
         m_pollTimer->stop();
         m_connectTimer->stop();
+        m_pendingMovieOverwrite.clear();
+        setGameStartPending(false);
         m_state.clear();
         m_lastFrameCount = -1;
         m_inputModel->clear();
-        if (!m_frameEvents.isEmpty()) {
-            m_frameEvents.clear();
-            emit frameEventsChanged();
-        }
         if (!m_movieSettings.isEmpty()) {
             m_movieSettings.clear();
             emit movieSettingsChanged();
-        }
-        if (!m_movieAnnotations.isEmpty()) {
-            m_movieAnnotations.clear();
-            emit movieAnnotationsChanged();
         }
         if (!m_encodeConfig.isEmpty()) {
             m_encodeConfig.clear();
@@ -118,6 +121,8 @@ Backend::Backend(QObject *parent)
         }
         emit stateChanged();
         emit sessionRunningChanged();
+        if (stopUnconfirmed())
+            return;
         if (status == QProcess::CrashExit)
             setError(QStringLiteral("libTAS backend crashed"));
         else if (code != 0)
@@ -136,6 +141,7 @@ bool Backend::connected() const
 
 Backend::~Backend()
 {
+    m_pending.clear();
     stopSession();
 }
 
@@ -150,9 +156,55 @@ void Backend::setError(const QString &error)
     emit errorChanged();
 }
 
+void Backend::setScriptEngine(QJSEngine *engine)
+{
+    m_scriptEngine = engine;
+}
+
+QString Backend::localFilePath(const QUrl &url) const
+{
+    return url.toLocalFile();
+}
+
+void Backend::toolRequest(const QString &command, const QVariantMap &args, const QJSValue &callback)
+{
+    if (!command.startsWith(QStringLiteral("tools.")) || !callback.isCallable())
+        return;
+
+    request(command, QJsonObject::fromVariantMap(args), replyForScript(callback), false);
+}
+
+Backend::Callback Backend::replyForScript(const QJSValue &callback, Callback before)
+{
+    if (!callback.isCallable())
+        return before;
+    return [this, callback, before = std::move(before)](const QJsonObject &response) {
+        if (before)
+            before(response);
+        if (!m_scriptEngine)
+            return;
+        const QString error = response.value(QStringLiteral("error")).toString();
+        const QVariantMap result = response.value(QStringLiteral("result")).toObject().toVariantMap();
+        const QJSValue outcome = callback.call({m_scriptEngine->toScriptValue(result), QJSValue(error)});
+        if (outcome.isError())
+            qWarning().noquote() << outcome.toString();
+    };
+}
+
+void Backend::ensureConfiguration(const QString &game)
+{
+    const QString path = QFileInfo(game).canonicalFilePath();
+    if (path.isEmpty() || (connected() && m_state.value(QStringLiteral("status")).toInt() != 0))
+        return;
+    if ((sessionRunning() && m_ownedGame == path)
+        || (connected() && m_state.value(QStringLiteral("gamePath")).toString() == path))
+        return;
+    startSession({{QStringLiteral("game"), path}, {QStringLiteral("configureOnly"), true}});
+}
+
 void Backend::startSession(const QVariantMap &options)
 {
-    if (m_sessionStarting)
+    if (sessionStarting() || gameStopping())
         return;
 
     setError({});
@@ -179,10 +231,12 @@ void Backend::startSession(const QVariantMap &options)
 
 void Backend::launchSession(const QVariantMap &options)
 {
-    if (m_process.state() != QProcess::NotRunning || m_attached)
+    const QString game = QFileInfo(options.value(QStringLiteral("game")).toString()).canonicalFilePath();
+    const bool reuse = connected() && !m_attached && m_ownedGame == game
+        && m_state.value(QStringLiteral("status"), -1).toInt() == 0;
+    if (!reuse && (m_process.state() != QProcess::NotRunning || m_attached))
         stopSession();
 
-    const QString game = options.value(QStringLiteral("game")).toString();
     const QString args = options.value(QStringLiteral("args")).toString();
     const QString movie = options.value(QStringLiteral("movie")).toString();
     const bool recording = options.value(QStringLiteral("recording"), true).toBool();
@@ -200,6 +254,27 @@ void Backend::launchSession(const QVariantMap &options)
 
     m_configureOnly = options.value(QStringLiteral("configureOnly")).toBool();
 
+    const bool movieEnabled = !m_configureOnly && options.value(QStringLiteral("movieEnabled"), true).toBool();
+    const QString moviePath = movieEnabled ? (movie.isEmpty() ? defaultMoviePath(game) : movie) : QString();
+    if (movieEnabled && !QDir().mkpath(QFileInfo(moviePath).absolutePath())) {
+        setError(QStringLiteral("cannot create the movie directory: %1").arg(moviePath));
+        return;
+    }
+    if (movieEnabled)
+        rememberPath(QStringLiteral("movie"), moviePath);
+    m_playback = movieEnabled && !recording;
+    m_pendingAuthor = author;
+    m_pendingDebug = debug;
+    m_pendingSkipSettings = skipSettings;
+    m_launchSettings = {{QStringLiteral("args"), args}, {QStringLiteral("movie"), moviePath},
+                        {QStringLiteral("movieEnabled"), movieEnabled}, {QStringLiteral("recording"), recording}};
+    if (reuse) {
+        if (!m_configureOnly)
+            startConnectedGame();
+        return;
+    }
+
+    m_ownedGame = game;
     const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     m_runtimeDir = (runtime.isEmpty() ? QStringLiteral("/tmp") : runtime) + QStringLiteral("/tasui");
     QDir().mkpath(m_runtimeDir);
@@ -214,32 +289,12 @@ void Backend::launchSession(const QVariantMap &options)
                                            : QStringLiteral("/opt/libtas/usr/bin/libTAS");
     }
 
-    const bool movieEnabled = !m_configureOnly && options.value(QStringLiteral("movieEnabled"), true).toBool();
-    m_playback = movieEnabled && !recording;
-    QStringList arguments{QStringLiteral("--ipc"), m_socketPath};
-    if (movieEnabled) {
-        const QString moviePath = movie.isEmpty() ? defaultMoviePath(game) : movie;
-        if (!QDir().mkpath(QFileInfo(moviePath).absolutePath())) {
-            setError(QStringLiteral("cannot create the movie directory: %1").arg(moviePath));
-            return;
-        }
-        rememberPath(QStringLiteral("movie"), moviePath);
-        arguments << (recording ? QStringLiteral("-w") : QStringLiteral("-r")) << moviePath;
-    }
-    arguments << game;
-    if (!args.trimmed().isEmpty())
-        arguments.append(QProcess::splitCommand(args));
-    m_pendingAuthor = author;
-    m_pendingDebug = debug;
-    m_pendingSkipSettings = skipSettings;
+    const QStringList arguments{QStringLiteral("--ipc"), m_socketPath, game};
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("xcb"));
     env.insert(QStringLiteral("SDL_VIDEODRIVER"), QStringLiteral("x11"));
-    if (!m_configureOnly)
-        env.insert(QStringLiteral("TASUI_HOST_PID"), QString::number(QCoreApplication::applicationPid()));
-    else
-        env.remove(QStringLiteral("TASUI_HOST_PID"));
+    env.insert(QStringLiteral("TASUI_HOST_PID"), QString::number(QCoreApplication::applicationPid()));
     const QString backendDir = QFileInfo(program).absolutePath();
     const QString soPath = backendDir + QStringLiteral("/libtas.so");
     if (QFileInfo::exists(soPath))
@@ -291,7 +346,17 @@ void Backend::ensureSocket()
     connect(m_socket, &QLocalSocket::disconnected, this, [this] {
         m_preview.setWindowId(0);
         m_pollTimer->stop();
-        m_pending.clear();
+        m_pendingMovieOverwrite.clear();
+        setGameStartPending(false);
+        if (gameStopping())
+            setStopProgress(StopProgress::Unconfirmed);
+        const auto requests = std::exchange(m_pending, {});
+        const QJsonObject failure{{QStringLiteral("ok"), false},
+                                  {QStringLiteral("error"), tr("Control socket disconnected")}};
+        for (const auto &pending : requests) {
+            if (!pending.reportError)
+                pending.callback(failure);
+        }
         cancelInputMappingCapture();
         if (!m_inputMappings.isEmpty()) {
             m_inputMappings.clear();
@@ -304,8 +369,11 @@ void Backend::ensureSocket()
             emit stateChanged();
             emit sessionRunningChanged();
         }
-        if (m_process.state() != QProcess::NotRunning)
+        if (gameStopping()) {
+            setError(QCoreApplication::translate("tasui", "Control connection lost before the game exit was confirmed."));
+        } else if (m_process.state() != QProcess::NotRunning) {
             setError(QStringLiteral("control socket disconnected"));
+        }
     });
     connect(m_socket, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) {
         /* Connection attempts are retried by the timer; only report an error
@@ -344,45 +412,140 @@ void Backend::onSocketConnected()
         return;
     }
     if (m_configureOnly) {
+        if (!m_pendingMovieOpen.isEmpty())
+            openMovie(std::exchange(m_pendingMovieOpen, {}));
         pollState();
         m_pollTimer->start();
         return;
     }
 
-    /* A fresh session starts paused on frame 0; the transport controls start
-     * it. Fast-forward is off so a resumed session runs at normal speed. */
-    request(QStringLiteral("hello"));
+    startConnectedGame();
+}
+
+void Backend::startConnectedGame()
+{
+    setGameStartPending(true);
+    QList<QPair<QString, QJsonObject>> steps{{QStringLiteral("session.prepare"), m_launchSettings}};
     if (!m_playback) {
-        if (!m_pendingAuthor.isEmpty())
-            request(QStringLiteral("movie.author"), {{QStringLiteral("value"), m_pendingAuthor}});
-        request(QStringLiteral("movie.initial"),
-                {{QStringLiteral("fpsNum"), m_pendingFpsNum},
-                 {QStringLiteral("fpsDen"), m_pendingFpsDen},
-                 {QStringLiteral("elapsedSec"), m_pendingElapsedSec},
-                 {QStringLiteral("elapsedNsec"), m_pendingElapsedNsec},
-                 {QStringLiteral("realSec"), m_pendingRealSec},
-                 {QStringLiteral("realNsec"), m_pendingRealNsec}});
+        steps.append({QStringLiteral("movie.author"), {{QStringLiteral("value"), m_pendingAuthor}}});
+        steps.append({QStringLiteral("movie.initial"),
+                      {{QStringLiteral("fpsNum"), m_pendingFpsNum},
+                       {QStringLiteral("fpsDen"), m_pendingFpsDen},
+                       {QStringLiteral("elapsedSec"), m_pendingElapsedSec},
+                       {QStringLiteral("elapsedNsec"), m_pendingElapsedNsec},
+                       {QStringLiteral("realSec"), m_pendingRealSec},
+                       {QStringLiteral("realNsec"), m_pendingRealNsec}}});
     }
-    request(QStringLiteral("movie.skipSettings"),
-            {{QStringLiteral("on"), m_pendingSkipSettings}});
-    request(QStringLiteral("control.fastforward"), {{QStringLiteral("on"), false}});
-    request(QStringLiteral("control.pause"), {{QStringLiteral("paused"), true}});
-    request(QStringLiteral("control.start"), {{QStringLiteral("debug"), m_pendingDebug}});
-    request(QStringLiteral("editor.setVisible"), {{QStringLiteral("visible"), true}});
-    refreshInputs();
-    refreshMarkers();
+    steps.append({QStringLiteral("movie.skipSettings"), {{QStringLiteral("on"), m_pendingSkipSettings}}});
+    steps.append({QStringLiteral("control.fastforward"), {{QStringLiteral("on"), false}}});
+    steps.append({QStringLiteral("control.pause"), {{QStringLiteral("paused"), true}}});
+    applyStartSettings(std::move(steps), 0);
     m_pollTimer->start();
+}
+
+void Backend::applyStartSettings(QList<QPair<QString, QJsonObject>> steps, qsizetype index)
+{
+    if (index == steps.size()) {
+        sendStartGame();
+        return;
+    }
+
+    const auto [command, arguments] = steps.at(index);
+    request(command, arguments, [this, command, steps = std::move(steps), index](const QJsonObject &response) mutable {
+        if (!response.value(QStringLiteral("ok")).toBool()) {
+            setGameStartPending(false);
+            setError(QCoreApplication::translate("tasui", "Could not apply launch setting %1: %2")
+                         .arg(command, response.value(QStringLiteral("error")).toString()));
+            return;
+        }
+        applyStartSettings(std::move(steps), index + 1);
+    }, false);
+}
+
+void Backend::setGameStartPending(bool pending)
+{
+    if (m_gameStartPending == pending)
+        return;
+    m_gameStartPending = pending;
+    emit sessionStartingChanged();
+}
+
+void Backend::sendStartGame(const QString &overwritePath)
+{
+    request(QStringLiteral("control.start"),
+            {{QStringLiteral("debug"), m_pendingDebug},
+             {QStringLiteral("overwritePath"), overwritePath}},
+            [this](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool()) {
+            setGameStartPending(false);
+            return;
+        }
+        const auto result = response.value(QStringLiteral("result")).toObject();
+        const QString confirmation = result.value(QStringLiteral("confirmOverwrite")).toString();
+        if (!confirmation.isEmpty()) {
+            m_pendingMovieOverwrite = confirmation;
+            emit movieOverwriteRequested(confirmation);
+            return;
+        }
+        setGameStartPending(false);
+        request(QStringLiteral("editor.setVisible"), {{QStringLiteral("visible"), true}});
+        refreshInputs();
+        refreshMarkers();
+        pollState();
+    });
+}
+
+void Backend::confirmMovieOverwrite(bool accepted)
+{
+    const QString path = std::exchange(m_pendingMovieOverwrite, {});
+    if (path.isEmpty())
+        return;
+    if (accepted)
+        sendStartGame(path);
+    else
+        setGameStartPending(false);
+}
+
+void Backend::attachDebugger(const QString &mode)
+{
+    request(QStringLiteral("control.attach"), {{QStringLiteral("debug"), mode}});
+}
+
+void Backend::setStopProgress(StopProgress progress)
+{
+    if (m_stopProgress == progress)
+        return;
+    m_stopProgress = progress;
+    if (progress == StopProgress::Waiting)
+        m_stopTimer->start();
+    else
+        m_stopTimer->stop();
+    emit stopProgressChanged();
 }
 
 void Backend::stopGame()
 {
-    request(QStringLiteral("control.stop"), {}, [this](const QJsonObject &response) {
-        if (!response.value(QStringLiteral("ok")).toBool()) {
+    if (!gameStopping())
+        sendStopRequest(false);
+}
+
+void Backend::forceStopGame()
+{
+    if (stopTimedOut() && connected() && m_state.value(QStringLiteral("status")).toInt() == 3)
+        sendStopRequest(true);
+}
+
+void Backend::sendStopRequest(bool force)
+{
+    setStopProgress(StopProgress::Waiting);
+    request(force ? QStringLiteral("control.forceStop") : QStringLiteral("control.stop"), {},
+            [this, force](const QJsonObject &response) {
+        if (!stopUnconfirmed() && !response.value(QStringLiteral("ok")).toBool()) {
+            setStopProgress(force ? StopProgress::TimedOut : StopProgress::Idle);
             const QString detail = response.value(QStringLiteral("error")).toString();
-            setError(QCoreApplication::translate(
-                "tasui", "Could not stop the game: %1").arg(detail));
+            setError(QCoreApplication::translate("tasui", "Could not stop the game: %1").arg(detail));
         }
-    });
+    }, false);
 }
 
 void Backend::stopSession()
@@ -392,19 +555,21 @@ void Backend::stopSession()
         m_sessionStarting = false;
         emit sessionStartingChanged();
     }
+    m_pendingMovieOverwrite.clear();
+    setGameStartPending(false);
     m_preview.setWindowId(0);
     m_pollTimer->stop();
     m_connectTimer->stop();
 
-    if (m_socket && m_socket->state() == QLocalSocket::ConnectedState && m_process.state() != QProcess::NotRunning) {
-        request(QStringLiteral("control.stop"));
-        m_socket->flush();
-    }
+    if (connected() && m_process.state() != QProcess::NotRunning)
+        request(QStringLiteral("session.shutdown"));
 
-    if (m_process.state() != QProcess::NotRunning) {
+    if (m_process.state() != QProcess::NotRunning && !m_process.waitForFinished(3000)) {
         m_process.terminate();
-        if (!m_process.waitForFinished(2000))
+        if (!m_process.waitForFinished(500)) {
             m_process.kill();
+            m_process.waitForFinished(500);
+        }
     }
 
     if (m_socket)
@@ -414,15 +579,19 @@ void Backend::stopSession()
         QFile::remove(m_socketPath);
     m_attached = false;
     m_socketPath.clear();
+    m_ownedGame.clear();
+    m_pendingMovieOpen.clear();
     m_pending.clear();
 }
 
-void Backend::request(const QString &command, const QJsonObject &args, Callback callback)
+void Backend::request(const QString &command, const QJsonObject &args, Callback callback, bool reportError)
 {
     if (!m_socket || m_socket->state() != QLocalSocket::ConnectedState) {
         if (callback)
             callback(QJsonObject{{QStringLiteral("ok"), false},
                                  {QStringLiteral("error"), QStringLiteral("not connected")}});
+        else if (reportError)
+            setError(tr("Control socket disconnected"));
         return;
     }
 
@@ -432,7 +601,7 @@ void Backend::request(const QString &command, const QJsonObject &args, Callback 
         request.insert(it.key(), it.value());
 
     if (callback)
-        m_pending.insert(id, std::move(callback));
+        m_pending.insert(id, {std::move(callback), reportError});
 
     m_socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     m_socket->flush();
@@ -445,7 +614,15 @@ void Backend::handleLine(const QByteArray &line)
         return;
 
     const QJsonObject response = document.object();
-    if (response.value(QStringLiteral("event")).toString() == QStringLiteral("alert")) {
+    const auto event = response.value(QStringLiteral("event")).toString();
+    if (event == QStringLiteral("screenshot")) {
+        if (response.value(QStringLiteral("ok")).toBool())
+            emit screenshotTaken(response.value(QStringLiteral("path")).toString());
+        else
+            setError(tr("Could not save screenshot"));
+        return;
+    }
+    if (event == QStringLiteral("alert")) {
         const QString text = response.value(QStringLiteral("text")).toString();
         if (text.trimmed().isEmpty())
             return;
@@ -455,13 +632,13 @@ void Backend::handleLine(const QByteArray &line)
     }
 
     const int id = response.value(QStringLiteral("id")).toInt(-1);
-    const Callback callback = m_pending.take(id);
-    if (!callback)
+    if (id <= 0)
         return;
+    const PendingRequest pending = m_pending.take(id);
+    if (pending.callback)
+        pending.callback(response);
 
-    callback(response);
-
-    if (!response.value(QStringLiteral("ok")).toBool()) {
+    if (pending.reportError && !response.value(QStringLiteral("ok")).toBool()) {
         const QString message = response.value(QStringLiteral("error")).toString();
         if (!message.isEmpty())
             setError(message);
@@ -479,11 +656,19 @@ void Backend::pollState()
 
 void Backend::setState(const QJsonObject &state)
 {
+    const auto revision = state.value(QStringLiteral("editorRevision")).toInteger();
+    const bool editorChanged = m_state.value(QStringLiteral("editorRevision")).toLongLong() != revision;
     m_state = state.toVariantMap();
+    if (gameStopping() && state.value(QStringLiteral("status")).toInt(-1) == 0
+        && state.value(QStringLiteral("gameWindowId")).toInteger(-1) == 0) {
+        setStopProgress(StopProgress::Idle);
+    }
     emit stateChanged();
 
     const int frames = state.value(QStringLiteral("movieFrames")).toInt(-1);
-    if (frames != m_lastFrameCount)
+    if (editorChanged)
+        refreshEditorData();
+    else if (frames != m_lastFrameCount)
         refreshInputs();
     const bool gameActive = !m_configureOnly && state.value(QStringLiteral("status")).toInt() > 0;
     m_preview.setWindowId(gameActive
@@ -522,7 +707,20 @@ void Backend::loadChangeLog()
             return;
         }
         const QJsonObject result = response.value(QStringLiteral("result")).toObject();
-        const QVariantList entries = result.value(QStringLiteral("actions")).toArray().toVariantList();
+        const QJsonArray actions = result.value(QStringLiteral("actions")).toArray();
+        QVariantList entries;
+        entries.reserve(actions.size());
+        for (const QJsonValue &value : actions) {
+            const QJsonObject action = value.toObject();
+            const QString source = translateDisplay(action.value(QStringLiteral("source")).toString());
+            const QJsonArray args = action.value(QStringLiteral("args")).toArray();
+            if (args.size() == 2)
+                entries.append(source.arg(args.at(0).toString(), args.at(1).toString()));
+            else if (args.size() == 1)
+                entries.append(source.arg(args.at(0).toString()));
+            else
+                entries.append(source);
+        }
         const int index = result.value(QStringLiteral("index")).toInt();
         if (m_changeLogEntries == entries && m_changeLogIndex == index)
             return;
@@ -540,8 +738,14 @@ void Backend::moveChangeLog(int index)
                     setError(response.value(QStringLiteral("error")).toString());
                     return;
                 }
-                loadChangeLog();
+                refreshEditorData();
             });
+}
+
+void Backend::setControllerPanelVisible(bool visible)
+{
+    if (connected())
+        request(QStringLiteral("controller.inputs.setVisible"), {{QStringLiteral("visible"), visible}});
 }
 
 void Backend::loadControllerInputs()
@@ -602,9 +806,17 @@ void Backend::setSpeed(int divisor)
     request(QStringLiteral("control.speed"), {{QStringLiteral("divisor"), divisor}});
 }
 
-void Backend::toggleEncode()
+void Backend::toggleEncode(bool overwrite)
 {
-    request(QStringLiteral("control.encode"));
+    request(QStringLiteral("control.encode"), {{QStringLiteral("overwrite"), overwrite}},
+            [this](const QJsonObject &response) {
+        const QString existing = response.value(QStringLiteral("result")).toObject()
+                                    .value(QStringLiteral("confirmOverwrite")).toString();
+        if (!existing.isEmpty())
+            emit encodeOverwriteRequested(existing);
+        else if (response.value(QStringLiteral("ok")).toBool())
+            pollState();
+    });
 }
 
 void Backend::setAutoRestart(bool on)
@@ -620,6 +832,43 @@ void Backend::setPauseAtFrame(int frame)
 void Backend::setMovieSkipSettings(bool on)
 {
     request(QStringLiteral("movie.skipSettings"), {{QStringLiteral("on"), on}});
+}
+
+void Backend::setRecording(bool recording)
+{
+    request(QStringLiteral("movie.recording"), {{QStringLiteral("recording"), recording}});
+}
+
+void Backend::setInitialMovieOptions(const QVariantMap &options)
+{
+    if (connected())
+        request(QStringLiteral("movie.initial"), QJsonObject::fromVariantMap(options));
+}
+
+void Backend::saveGameArguments(const QString &arguments)
+{
+    if (connected())
+        request(QStringLiteral("session.arguments"), {{QStringLiteral("arguments"), arguments}});
+}
+
+void Backend::openMovie(const QString &path)
+{
+    if (!connected()) {
+        if (m_configureOnly && sessionRunning())
+            m_pendingMovieOpen = path;
+        else
+            setError(tr("Control socket disconnected"));
+        return;
+    }
+    request(QStringLiteral("movie.open"), {{QStringLiteral("path"), path}},
+            [this, path](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool())
+            return;
+        rememberPath(QStringLiteral("movie"), path);
+        emit movieOpened(path);
+        refreshEditorData();
+        pollState();
+    });
 }
 
 void Backend::setFastForwardMode(int mode)
@@ -639,6 +888,30 @@ void Backend::seek(int frame)
     request(QStringLiteral("control.seek"), {{QStringLiteral("frame"), frame}});
 }
 
+QString Backend::translateDisplay(const QString &source) const
+{
+    return source.isEmpty() ? source : QCoreApplication::translate("tasui", source.toUtf8().constData());
+}
+
+QString Backend::inputDisplayName(const QVariantMap &input) const
+{
+    const QString description = input.value(QStringLiteral("description")).toString();
+    return description == input.value(QStringLiteral("defaultDescription")).toString()
+        ? translateDisplay(description) : description;
+}
+
+QString Backend::mappingDisplayBinding(const QVariantMap &mapping) const
+{
+    const QVariantList parts = mapping.value(QStringLiteral("bindingParts")).toList();
+    QString binding;
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        if (i)
+            binding += QLatin1Char('+');
+        binding += translateDisplay(parts.at(i).toString());
+    }
+    return binding;
+}
+
 void Backend::requestAvailableInputs()
 {
     request(QStringLiteral("inputs.available"), {}, [this](const QJsonObject &response) {
@@ -653,6 +926,8 @@ void Backend::requestAvailableInputs()
             row.insert(QStringLiteral("type"), entry.value(QStringLiteral("type")).toInt());
             row.insert(QStringLiteral("which"), entry.value(QStringLiteral("which")).toInt());
             row.insert(QStringLiteral("description"), entry.value(QStringLiteral("description")).toString());
+            row.insert(QStringLiteral("defaultDescription"),
+                       entry.value(QStringLiteral("defaultDescription")).toString());
             row.insert(QStringLiteral("group"), entry.value(QStringLiteral("group")).toInt());
             rows.append(row);
         }
@@ -661,59 +936,31 @@ void Backend::requestAvailableInputs()
     });
 }
 
-void Backend::addColumn(int type, int which, const QString &description)
+void Backend::addColumn(int type, int which, const QString &description, const QJSValue &callback)
 {
     request(QStringLiteral("inputs.addColumn"),
-            {{QStringLiteral("type"), type},
-             {QStringLiteral("which"), which},
+            {{QStringLiteral("type"), type}, {QStringLiteral("which"), which},
              {QStringLiteral("description"), description}},
-            [this](const QJsonObject &response) {
+            replyForScript(callback, [this](const QJsonObject &response) {
                 if (response.value(QStringLiteral("ok")).toBool())
-                    refreshInputs();
-            });
+                    refreshEditorData();
+            }), !callback.isCallable());
 }
 
-void Backend::loadFrameEvents(int frame)
+void Backend::loadFrameEvents(int frame, const QJSValue &callback)
 {
-    request(QStringLiteral("editor.events.get"),
-            {{QStringLiteral("frame"), frame}},
-            [this](const QJsonObject &response) {
-                if (!response.value(QStringLiteral("ok")).toBool())
-                    return;
-                const QJsonArray events = response.value(QStringLiteral("result")).toObject()
-                                              .value(QStringLiteral("events")).toArray();
-                QVariantList rows;
-                rows.reserve(events.size());
-                for (const QJsonValue &value : events) {
-                    const QJsonObject event = value.toObject();
-                    rows.append(QVariantMap{
-                        {QStringLiteral("type"), event.value(QStringLiteral("type")).toInt()},
-                        {QStringLiteral("which"), event.value(QStringLiteral("which")).toInt()},
-                        {QStringLiteral("value"), event.value(QStringLiteral("value")).toInt()},
-                    });
-                }
-                m_frameEvents = rows;
-                emit frameEventsChanged();
-            });
+    request(QStringLiteral("editor.events.get"), {{QStringLiteral("frame"), frame}},
+            replyForScript(callback), !callback.isCallable());
 }
 
-void Backend::saveFrameEvents(int frame)
+void Backend::saveFrameEvents(int frame, const QVariantList &events, const QJSValue &callback)
 {
-    QJsonArray events;
-    for (const QVariant &value : m_frameEvents) {
-        const QVariantMap event = value.toMap();
-        events.append(QJsonObject{
-            {QStringLiteral("type"), event.value(QStringLiteral("type")).toInt()},
-            {QStringLiteral("which"), event.value(QStringLiteral("which")).toInt()},
-            {QStringLiteral("value"), event.value(QStringLiteral("value")).toInt()},
-        });
-    }
     request(QStringLiteral("editor.events.set"),
-            {{QStringLiteral("frame"), frame}, {QStringLiteral("events"), events}},
-            [this](const QJsonObject &response) {
+            {{QStringLiteral("frame"), frame}, {QStringLiteral("events"), QJsonArray::fromVariantList(events)}},
+            replyForScript(callback, [this](const QJsonObject &response) {
                 if (response.value(QStringLiteral("ok")).toBool())
-                    refreshInputs();
-            });
+                    refreshEditorData();
+            }), !callback.isCallable());
 }
 
 void Backend::loadMovieSettings()
@@ -739,28 +986,15 @@ void Backend::saveMovieSettings(const QVariantMap &settings)
             });
 }
 
-void Backend::loadAnnotations()
+void Backend::loadAnnotations(const QJSValue &callback)
 {
-    request(QStringLiteral("movie.annotations.get"), {}, [this](const QJsonObject &response) {
-        if (!response.value(QStringLiteral("ok")).toBool())
-            return;
-        const QString text = response.value(QStringLiteral("result")).toObject()
-                                 .value(QStringLiteral("text")).toString();
-        if (m_movieAnnotations == text)
-            return;
-        m_movieAnnotations = text;
-        emit movieAnnotationsChanged();
-    });
+    request(QStringLiteral("movie.annotations.get"), {}, replyForScript(callback), !callback.isCallable());
 }
 
-void Backend::saveAnnotations(const QString &text)
+void Backend::saveAnnotations(const QString &text, const QJSValue &callback)
 {
-    request(QStringLiteral("movie.annotations.set"),
-            {{QStringLiteral("text"), text}},
-            [this](const QJsonObject &response) {
-                if (response.value(QStringLiteral("ok")).toBool())
-                    loadAnnotations();
-            });
+    request(QStringLiteral("movie.annotations.set"), {{QStringLiteral("text"), text}},
+            replyForScript(callback), !callback.isCallable());
 }
 
 void Backend::loadEncodeConfig()
@@ -769,8 +1003,6 @@ void Backend::loadEncodeConfig()
         if (!response.value(QStringLiteral("ok")).toBool())
             return;
         const QVariantMap config = response.value(QStringLiteral("result")).toObject().toVariantMap();
-        if (m_encodeConfig == config)
-            return;
         m_encodeConfig = config;
         emit encodeConfigChanged();
     });
@@ -798,21 +1030,14 @@ void Backend::loadExecutableOptions()
         if (!response.value(QStringLiteral("ok")).toBool())
             return;
         const QVariantMap options = response.value(QStringLiteral("result")).toObject().toVariantMap();
-        if (m_executableOptions == options)
-            return;
         m_executableOptions = options;
         emit executableOptionsChanged();
     });
 }
 
-void Backend::saveExecutableOptions(const QVariantMap &settings)
+void Backend::saveExecutableOptions(const QVariantMap &settings, const QJSValue &callback)
 {
-    request(QStringLiteral("executable.options.set"),
-            {{QStringLiteral("settings"), QJsonObject::fromVariantMap(settings)}},
-            [this](const QJsonObject &response) {
-                if (response.value(QStringLiteral("ok")).toBool())
-                    loadExecutableOptions();
-            });
+    savePreference(QStringLiteral("executable.options.set"), settings, callback, &Backend::loadExecutableOptions);
 }
 
 void Backend::loadRuntimeSettings()
@@ -821,21 +1046,14 @@ void Backend::loadRuntimeSettings()
         if (!response.value(QStringLiteral("ok")).toBool())
             return;
         const QVariantMap settings = response.value(QStringLiteral("result")).toObject().toVariantMap();
-        if (m_runtimeSettings == settings)
-            return;
         m_runtimeSettings = settings;
         emit runtimeSettingsChanged();
     });
 }
 
-void Backend::saveRuntimeSettings(const QVariantMap &settings)
+void Backend::saveRuntimeSettings(const QVariantMap &settings, const QJSValue &callback)
 {
-    request(QStringLiteral("settings.runtime.set"),
-            {{QStringLiteral("settings"), QJsonObject::fromVariantMap(settings)}},
-            [this](const QJsonObject &response) {
-                if (response.value(QStringLiteral("ok")).toBool())
-                    loadRuntimeSettings();
-            });
+    savePreference(QStringLiteral("settings.runtime.set"), settings, callback, &Backend::loadRuntimeSettings);
 }
 
 void Backend::loadMoviePreferences()
@@ -844,21 +1062,14 @@ void Backend::loadMoviePreferences()
         if (!response.value(QStringLiteral("ok")).toBool())
             return;
         const QVariantMap settings = response.value(QStringLiteral("result")).toObject().toVariantMap();
-        if (m_moviePreferences == settings)
-            return;
         m_moviePreferences = settings;
         emit moviePreferencesChanged();
     });
 }
 
-void Backend::saveMoviePreferences(const QVariantMap &settings)
+void Backend::saveMoviePreferences(const QVariantMap &settings, const QJSValue &callback)
 {
-    request(QStringLiteral("settings.movie.set"),
-            {{QStringLiteral("settings"), QJsonObject::fromVariantMap(settings)}},
-            [this](const QJsonObject &response) {
-                if (response.value(QStringLiteral("ok")).toBool())
-                    loadMoviePreferences();
-            });
+    savePreference(QStringLiteral("settings.movie.set"), settings, callback, &Backend::loadMoviePreferences);
 }
 
 void Backend::loadPathSettings()
@@ -867,63 +1078,24 @@ void Backend::loadPathSettings()
         if (!response.value(QStringLiteral("ok")).toBool())
             return;
         const QVariantMap settings = response.value(QStringLiteral("result")).toObject().toVariantMap();
-        if (m_pathSettings == settings)
-            return;
         m_pathSettings = settings;
         emit pathSettingsChanged();
     });
 }
 
-void Backend::savePathSettings(const QVariantMap &settings)
+void Backend::savePathSettings(const QVariantMap &settings, const QJSValue &callback)
 {
-    request(QStringLiteral("settings.paths.set"),
-            {{QStringLiteral("settings"), QJsonObject::fromVariantMap(settings)}},
-            [this](const QJsonObject &response) {
+    savePreference(QStringLiteral("settings.paths.set"), settings, callback, &Backend::loadPathSettings);
+}
+
+void Backend::savePreference(const QString &command, const QVariantMap &settings,
+                             const QJSValue &callback, void (Backend::*readBack)())
+{
+    request(command, {{QStringLiteral("settings"), QJsonObject::fromVariantMap(settings)}},
+            replyForScript(callback, [this, readBack](const QJsonObject &response) {
                 if (response.value(QStringLiteral("ok")).toBool())
-                    loadPathSettings();
-            });
-}
-
-void Backend::addFrameEvent(int index)
-{
-    QVariantMap event{{QStringLiteral("type"), 0},
-                      {QStringLiteral("which"), 0},
-                      {QStringLiteral("value"), 0}};
-    int insertion = m_frameEvents.size();
-    if (index >= 0 && index < m_frameEvents.size()) {
-        event = m_frameEvents.at(index).toMap();
-        insertion = index + 1;
-    }
-    m_frameEvents.insert(insertion, event);
-    emit frameEventsChanged();
-}
-
-void Backend::removeFrameEvent(int index)
-{
-    if (index < 0 || index >= m_frameEvents.size())
-        return;
-    m_frameEvents.removeAt(index);
-    emit frameEventsChanged();
-}
-
-void Backend::clearFrameEvents()
-{
-    if (m_frameEvents.isEmpty())
-        return;
-    m_frameEvents.clear();
-    emit frameEventsChanged();
-}
-
-void Backend::setFrameEvent(int index, const QString &field, int value)
-{
-    if (index < 0 || index >= m_frameEvents.size()
-        || (field != QStringLiteral("type") && field != QStringLiteral("which")
-            && field != QStringLiteral("value")))
-        return;
-    QVariantMap event = m_frameEvents.at(index).toMap();
-    event.insert(field, value);
-    m_frameEvents[index] = event;
-    emit frameEventsChanged();
+                    (this->*readBack)();
+            }), !callback.isCallable());
 }
 
 void Backend::setInputFlag(int column, const QString &flag, bool on)
@@ -947,7 +1119,8 @@ void Backend::setRealtime(int sec, int nsec)
 
 void Backend::exportMovie(const QString &path)
 {
-    request(QStringLiteral("movie.export"), {{QStringLiteral("path"), path}});
+    request(QStringLiteral("movie.export"),
+            {{QStringLiteral("path"), path}, {QStringLiteral("overwrite"), true}});
 }
 
 void Backend::loadBranch(int slot)
@@ -964,11 +1137,13 @@ void Backend::takeScreenshot()
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)
                         + QStringLiteral("/tasui");
-    QDir().mkpath(dir);
+    if (!QDir().mkpath(dir)) {
+        setError(tr("Could not open directory: %1").arg(dir));
+        return;
+    }
     const QString path = dir + QStringLiteral("/tasui-%1.png")
-                                    .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+                                    .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
     request(QStringLiteral("control.screenshot"), {{QStringLiteral("path"), path}});
-    emit screenshotTaken(path);
 }
 
 
@@ -1048,39 +1223,61 @@ void Backend::setInput(int frame, int column, int value)
             });
 }
 
-void Backend::insertFrames(int frame, int count)
+void Backend::editFrames(const QString &operation, int first, int count,
+                         const QString &clipboard, const QJSValue &callback)
 {
-    request(QStringLiteral("inputs.insert"),
-            {{QStringLiteral("frame"), frame}, {QStringLiteral("count"), count}},
-            [this](const QJsonObject &response) {
-                if (response.value(QStringLiteral("ok")).toBool())
-                    refreshInputs();
-            });
+    QJsonObject args{{QStringLiteral("op"), operation}, {QStringLiteral("first"), first},
+                     {QStringLiteral("count"), count}};
+    if (!clipboard.isEmpty())
+        args.insert(QStringLiteral("clipboard"), clipboard);
+    request(QStringLiteral("editor.frames"), args,
+            replyForScript(callback, [this, operation](const QJsonObject &response) {
+        if (operation != QStringLiteral("copy") && response.value(QStringLiteral("ok")).toBool()
+            && !response.value(QStringLiteral("result")).toObject().value(QStringLiteral("pending")).toBool())
+            refreshEditorData();
+    }));
 }
 
-void Backend::removeFrames(int frame, int count)
+void Backend::editColumn(const QString &operation, int column, const QVariantMap &values)
 {
-    request(QStringLiteral("inputs.remove"),
-            {{QStringLiteral("frame"), frame}, {QStringLiteral("count"), count}},
-            [this](const QJsonObject &response) {
-                if (response.value(QStringLiteral("ok")).toBool())
-                    refreshInputs();
-            });
+    QJsonObject args = QJsonObject::fromVariantMap(values);
+    args.insert(QStringLiteral("op"), operation);
+    args.insert(QStringLiteral("type"), m_inputModel->columnType(column));
+    args.insert(QStringLiteral("which"), m_inputModel->columnWhich(column));
+    request(QStringLiteral("editor.column"), args, [this](const QJsonObject &response) {
+        if (response.value(QStringLiteral("ok")).toBool())
+            refreshEditorData();
+    });
+}
+
+void Backend::setEditorOptions(const QVariantMap &options)
+{
+    request(QStringLiteral("editor.options"), QJsonObject::fromVariantMap(options), [this](const QJsonObject &response) {
+        if (response.value(QStringLiteral("ok")).toBool())
+            pollState();
+    });
+}
+
+void Backend::refreshEditorData()
+{
+    refreshInputs();
+    refreshMarkers();
+    loadChangeLog();
 }
 
 void Backend::undoEditor()
 {
-    request(QStringLiteral("editor.undo"), {}, [this](const QJsonObject &) {
-        refreshInputs();
-        refreshMarkers();
+    request(QStringLiteral("editor.undo"), {}, [this](const QJsonObject &response) {
+        if (response.value(QStringLiteral("ok")).toBool())
+            refreshEditorData();
     });
 }
 
 void Backend::redoEditor()
 {
-    request(QStringLiteral("editor.redo"), {}, [this](const QJsonObject &) {
-        refreshInputs();
-        refreshMarkers();
+    request(QStringLiteral("editor.redo"), {}, [this](const QJsonObject &response) {
+        if (response.value(QStringLiteral("ok")).toBool())
+            refreshEditorData();
     });
 }
 

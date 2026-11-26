@@ -689,7 +689,7 @@
         </message>
         <message>
             <source>Guide</source>
-            <translation>指南</translation>
+            <translation>导航键</translation>
         </message>
         <message>
             <source>H.264</source>
@@ -1715,10 +1715,6 @@
             <source>Start</source>
             <translation>开始</translation>
         </message>
-        <message>
-            <source>Start a game to display its window here.</source>
-            <translation>启动游戏后，游戏画面会显示在此处。</translation>
-        </message>
 
         <message>
             <source>Start Trace</source>
@@ -2271,19 +2267,420 @@ By default, when enabled, the value is set to 100. If you are still having occas
         <message><source>Recent Movie Files</source><translation>最近电影文件</translation></message>
         <message><source>Starting…</source><translation>正在启动…</translation></message>
         <message><source>Connecting…</source><translation>正在连接…</translation></message>
+        <message><source>Stopping…</source><translation>正在停止…</translation></message>
+        <message><source>Waiting for game to exit…</source><translation>正在等待游戏退出…</translation></message>
+        <message><source>Game exit unconfirmed</source><translation>游戏退出状态未确认</translation></message>
+        <message><source>Force stop game</source><translation>强制结束游戏</translation></message>
+        <message><source>The game has not exited. Force it to stop?</source><translation>游戏尚未退出。要强制结束吗？</translation></message>
+        <message><source>Control connection lost before the game exit was confirmed.</source><translation>控制连接已断开，无法确认游戏已退出。</translation></message>
         <message><source>Close</source><translation>关闭</translation></message>
-        <message><source>Game preview</source><translation>游戏画面</translation></message>
-        <message><source>Checking the Hyprland preview plugin…</source><translation>正在检查 Hyprland 预览插件…</translation></message>
-        <message><source>Waiting for the game window…</source><translation>正在等待游戏窗口…</translation></message>
         <message><source>Game preview requires a Wayland session running Hyprland.</source><translation>游戏预览需要在 Hyprland 的 Wayland 会话中使用。</translation></message>
         <message><source>Game preview is unavailable. Load a compatible TasUI preview plugin in Hyprland, then try again.</source><translation>游戏预览不可用。请在 Hyprland 中加载兼容的 TasUI 预览插件后重试。</translation></message>
         <message><source>Could not release the game window. Check that the TasUI preview plugin is loaded in Hyprland.</source><translation>无法解除游戏窗口的绑定。请确认 Hyprland 已加载 TasUI 预览插件。</translation></message>
         <message><source>The game window did not become ready for preview. Stop the game and try again.</source><translation>等待游戏窗口超时。请停止游戏后重试。</translation></message>
         <message><source>Could not place the game window: %1</source><translation>无法定位游戏窗口：%1</translation></message>
         <message><source>Could not stop the game: %1</source><translation>无法停止游戏：%1</translation></message>
+        <message><source>Could not apply launch setting %1: %2</source><translation>无法应用启动设置 %1：%2</translation></message>
+        <message><source>Control socket disconnected</source><translation>控制连接已断开</translation></message>
+        <message><source>Time Trace...</source><translation>时间跟踪…</translation></message>
         <message><source>Stop the game to edit input mappings.</source><translation>停止游戏后即可编辑输入映射。</translation></message>
 
         <message><source>Apply</source><translation>应用</translation></message>
         <message><source>Refresh</source><translation>刷新</translation></message>
+        <message><source>%1–%2 of %3</source><translation>第 %1–%2 项，共 %3 项</translation></message>
+        <message><source>Enter %1 hexadecimal byte(s), separated by spaces.</source><translation>请输入 %1 个十六进制字节，以空格分隔。</translation></message>
+        <message><source>Enter a hexadecimal address.</source><translation>请输入十六进制地址。</translation></message>
+        <message><source>Go to Address</source><translation>转到地址</translation></message>
+        <message><source>Length:</source><translation>长度：</translation></message>
+        <message><source>Move Down</source><translation>下移</translation></message>
+        <message><source>Move Up</source><translation>上移</translation></message>
+        <message><source>Next Page</source><translation>下一页</translation></message>
+        <message><source>Overwrite</source><translation>覆盖</translation></message>
+        <message><source>Poking succeeded.</source><translation>已写入内存。</translation></message>
+        <message><source>Previous Page</source><translation>上一页</translation></message>
+        <message><source>Success</source><translation>成功</translation></message>
+        <message><source>The address is outside the mapped memory regions.</source><translation>地址超出已映射的内存范围。</translation></message>
+        <message><source>The game session changed. Reopen Edit Watch.</source><translation>游戏会话已变更，请重新打开监视编辑器。</translation></message>
+        <message><source>The pointermap could not be read correctly</source><translation>无法读取指针映射文件</translation></message>
+        <message><source>The pointermap could not be written to disk</source><translation>无法写入指针映射文件</translation></message>
+        <message><source>Watch saved. The game is no longer running.</source><translation>监视项已保存。游戏已停止。</translation></message>
+        <message><source>pointermap files (*.pm)</source><translation>指针映射文件 (*.pm)</translation></message>
+        <message><source>watch files (*.wch)</source><translation>监视文件 (*.wch)</translation></message>
+        <message><source>Attach with GDB</source><translation>使用 GDB 附加</translation></message>
+        <message><source>Attach with LLDB</source><translation>使用 LLDB 附加</translation></message>
+        <message><source>Attach with strace</source><translation>使用 strace 附加</translation></message>
+        <message><source>Clear input column</source><translation>清除输入列</translation></message>
+        <message><source>Could not open directory: %1</source><translation>无法打开目录：%1</translation></message>
+        <message><source>Could not save screenshot</source><translation>无法保存截图</translation></message>
+        <message><source>Edit marker</source><translation>编辑标记</translation></message>
+        <message><source>Factor: </source><translation>倍数： </translation></message>
+        <message><source>File overwrite</source><translation>覆盖文件</translation></message>
+        <message><source>Movie overwrite</source><translation>覆盖影片</translation></message>
+        <message><source>Multiple values by factor</source><translation>将值按倍数缩放</translation></message>
+        <message><source>Multiply values by a factor</source><translation>将值按倍数缩放</translation></message>
+        <message><source>No controllers configured.</source><translation>尚未配置手柄。</translation></message>
+        <message><source>Remove input column</source><translation>移除输入列</translation></message>
+        <message><source>Rename label</source><translation>重命名标签</translation></message>
+        <message><source>Row %1 has an invalid variable name. Use [A-Za-z_][A-Za-z0-9_]*.</source><translation>第 %1 行的变量名无效。请使用 [A-Za-z_][A-Za-z0-9_]*。</translation></message>
+        <message><source>Scroll To</source><translation>滚动至</translation></message>
+        <message><source>Seek To</source><translation>定位至</translation></message>
+        <message><source>The encode file %1 does exist. Do you want to overwrite it?</source><translation>编码文件 %1 已存在。要覆盖它吗？</translation></message>
+        <message><source>The movie file %1 does exist. Do you want to overwrite it?</source><translation>影片文件 %1 已存在。要覆盖它吗？</translation></message>
+    </context>
+    <context>
+        <name>NativeDisplay</name>
+        <message><source>--- start ---</source><translation>--- 开始 ---</translation></message>
+        <message><source>AE</source><translation>Æ</translation></message>
+        <message><source>Aacute</source><translation>Á</translation></message>
+        <message><source>Acircumflex</source><translation>Â</translation></message>
+        <message><source>Adiaeresis</source><translation>Ä</translation></message>
+        <message><source>Agrave</source><translation>À</translation></message>
+        <message><source>Alt</source><translation>替代键</translation></message>
+        <message><source>Alt_L</source><translation>左 Alt 键</translation></message>
+        <message><source>Alt_R</source><translation>右 Alt 键</translation></message>
+        <message><source>Analog Input</source><translation>模拟输入</translation></message>
+        <message><source>Aring</source><translation>Å</translation></message>
+        <message><source>Atilde</source><translation>Ã</translation></message>
+        <message><source>BackSpace</source><translation>退格键</translation></message>
+        <message><source>Begin</source><translation>起始键</translation></message>
+        <message><source>Break</source><translation>中断键</translation></message>
+        <message><source>Button 1</source><translation>按钮 1</translation></message>
+        <message><source>Button 2</source><translation>按钮 2</translation></message>
+        <message><source>Button 3</source><translation>按钮 3</translation></message>
+        <message><source>Button 4</source><translation>按钮 4</translation></message>
+        <message><source>Button 5</source><translation>按钮 5</translation></message>
+        <message><source>Caps_Lock</source><translation>大写锁定键</translation></message>
+        <message><source>Ccedilla</source><translation>Ç</translation></message>
+        <message><source>Clear frame %1</source><translation>清除第 %1 帧</translation></message>
+        <message><source>Clear frames %1 - %2</source><translation>清除第 %1 至 %2 帧</translation></message>
+        <message><source>Codeinput</source><translation>编码输入键</translation></message>
+        <message><source>Control</source><translation>控制键</translation></message>
+        <message><source>Control_L</source><translation>左控制键</translation></message>
+        <message><source>Control_R</source><translation>右控制键</translation></message>
+        <message><source>ETH</source><translation>Ð</translation></message>
+        <message><source>Eacute</source><translation>É</translation></message>
+        <message><source>Ecircumflex</source><translation>Ê</translation></message>
+        <message><source>Ediaeresis</source><translation>Ë</translation></message>
+        <message><source>Edit frame %1</source><translation>编辑第 %1 帧</translation></message>
+        <message><source>Edit frames %1 - %2</source><translation>编辑第 %1 至 %2 帧</translation></message>
+        <message><source>Egrave</source><translation>È</translation></message>
+        <message><source>Eisu_Shift</source><translation>英数切换键</translation></message>
+        <message><source>Eisu_toggle</source><translation>英数锁定键</translation></message>
+        <message><source>End</source><translation>行尾键</translation></message>
+        <message><source>Escape</source><translation>退出键</translation></message>
+        <message><source>Execute</source><translation>执行键</translation></message>
+        <message><source>Find</source><translation>查找键</translation></message>
+        <message><source>Framerate den</source><translation>帧率分母</translation></message>
+        <message><source>Framerate num</source><translation>帧率分子</translation></message>
+        <message><source>Hangul</source><translation>韩文键</translation></message>
+        <message><source>Hangul_Banja</source><translation>韩文半角键</translation></message>
+        <message><source>Hangul_End</source><translation>结束韩文输入键</translation></message>
+        <message><source>Hangul_Hanja</source><translation>韩文转汉字键</translation></message>
+        <message><source>Hangul_Jamo</source><translation>韩文字母键</translation></message>
+        <message><source>Hangul_Jeonja</source><translation>韩文全角键</translation></message>
+        <message><source>Hangul_PostHanja</source><translation>后置汉字键</translation></message>
+        <message><source>Hangul_PreHanja</source><translation>前置汉字键</translation></message>
+        <message><source>Hangul_Romaja</source><translation>韩文罗马字键</translation></message>
+        <message><source>Hangul_Special</source><translation>韩文特殊字符键</translation></message>
+        <message><source>Hangul_Start</source><translation>开始韩文输入键</translation></message>
+        <message><source>Hankaku</source><translation>半角键</translation></message>
+        <message><source>Help</source><translation>帮助键</translation></message>
+        <message><source>Henkan_Mode</source><translation>转换模式键</translation></message>
+        <message><source>Hiragana</source><translation>平假名键</translation></message>
+        <message><source>Hiragana_Katakana</source><translation>平片假名切换键</translation></message>
+        <message><source>Home</source><translation>行首键</translation></message>
+        <message><source>Hyper_L</source><translation>左 Hyper 键</translation></message>
+        <message><source>Hyper_R</source><translation>右 Hyper 键</translation></message>
+        <message><source>Iacute</source><translation>Í</translation></message>
+        <message><source>Icircumflex</source><translation>Î</translation></message>
+        <message><source>Idiaeresis</source><translation>Ï</translation></message>
+        <message><source>Igrave</source><translation>Ì</translation></message>
+        <message><source>Insert at frame %1</source><translation>在第 %1 帧插入</translation></message>
+        <message><source>Insert frames %1 - %2</source><translation>插入第 %1 至 %2 帧</translation></message>
+        <message><source>Joy1 A</source><translation>手柄 1 A</translation></message>
+        <message><source>Joy1 B</source><translation>手柄 1 B</translation></message>
+        <message><source>Joy1 Back</source><translation>手柄 1 返回键</translation></message>
+        <message><source>Joy1 Down</source><translation>手柄 1 方向键下</translation></message>
+        <message><source>Joy1 Guide</source><translation>手柄 1 导航键</translation></message>
+        <message><source>Joy1 Left</source><translation>手柄 1 方向键左</translation></message>
+        <message><source>Joy1 LeftShoulder</source><translation>手柄 1 左肩键</translation></message>
+        <message><source>Joy1 LeftStick</source><translation>手柄 1 左摇杆按键</translation></message>
+        <message><source>Joy1 LeftStickX</source><translation>手柄 1 左摇杆 X 轴</translation></message>
+        <message><source>Joy1 LeftStickY</source><translation>手柄 1 左摇杆 Y 轴</translation></message>
+        <message><source>Joy1 LeftTrigger</source><translation>手柄 1 左扳机</translation></message>
+        <message><source>Joy1 Right</source><translation>手柄 1 方向键右</translation></message>
+        <message><source>Joy1 RightShoulder</source><translation>手柄 1 右肩键</translation></message>
+        <message><source>Joy1 RightStick</source><translation>手柄 1 右摇杆按键</translation></message>
+        <message><source>Joy1 RightStickX</source><translation>手柄 1 右摇杆 X 轴</translation></message>
+        <message><source>Joy1 RightStickY</source><translation>手柄 1 右摇杆 Y 轴</translation></message>
+        <message><source>Joy1 RightTrigger</source><translation>手柄 1 右扳机</translation></message>
+        <message><source>Joy1 Start</source><translation>手柄 1 开始键</translation></message>
+        <message><source>Joy1 Up</source><translation>手柄 1 方向键上</translation></message>
+        <message><source>Joy1 X</source><translation>手柄 1 X</translation></message>
+        <message><source>Joy1 Y</source><translation>手柄 1 Y</translation></message>
+        <message><source>Joy2 A</source><translation>手柄 2 A</translation></message>
+        <message><source>Joy2 B</source><translation>手柄 2 B</translation></message>
+        <message><source>Joy2 Back</source><translation>手柄 2 返回键</translation></message>
+        <message><source>Joy2 Down</source><translation>手柄 2 方向键下</translation></message>
+        <message><source>Joy2 Guide</source><translation>手柄 2 导航键</translation></message>
+        <message><source>Joy2 Left</source><translation>手柄 2 方向键左</translation></message>
+        <message><source>Joy2 LeftShoulder</source><translation>手柄 2 左肩键</translation></message>
+        <message><source>Joy2 LeftStick</source><translation>手柄 2 左摇杆按键</translation></message>
+        <message><source>Joy2 LeftStickX</source><translation>手柄 2 左摇杆 X 轴</translation></message>
+        <message><source>Joy2 LeftStickY</source><translation>手柄 2 左摇杆 Y 轴</translation></message>
+        <message><source>Joy2 LeftTrigger</source><translation>手柄 2 左扳机</translation></message>
+        <message><source>Joy2 Right</source><translation>手柄 2 方向键右</translation></message>
+        <message><source>Joy2 RightShoulder</source><translation>手柄 2 右肩键</translation></message>
+        <message><source>Joy2 RightStick</source><translation>手柄 2 右摇杆按键</translation></message>
+        <message><source>Joy2 RightStickX</source><translation>手柄 2 右摇杆 X 轴</translation></message>
+        <message><source>Joy2 RightStickY</source><translation>手柄 2 右摇杆 Y 轴</translation></message>
+        <message><source>Joy2 RightTrigger</source><translation>手柄 2 右扳机</translation></message>
+        <message><source>Joy2 Start</source><translation>手柄 2 开始键</translation></message>
+        <message><source>Joy2 Up</source><translation>手柄 2 方向键上</translation></message>
+        <message><source>Joy2 X</source><translation>手柄 2 X</translation></message>
+        <message><source>Joy2 Y</source><translation>手柄 2 Y</translation></message>
+        <message><source>Joy3 A</source><translation>手柄 3 A</translation></message>
+        <message><source>Joy3 B</source><translation>手柄 3 B</translation></message>
+        <message><source>Joy3 Back</source><translation>手柄 3 返回键</translation></message>
+        <message><source>Joy3 Down</source><translation>手柄 3 方向键下</translation></message>
+        <message><source>Joy3 Guide</source><translation>手柄 3 导航键</translation></message>
+        <message><source>Joy3 Left</source><translation>手柄 3 方向键左</translation></message>
+        <message><source>Joy3 LeftShoulder</source><translation>手柄 3 左肩键</translation></message>
+        <message><source>Joy3 LeftStick</source><translation>手柄 3 左摇杆按键</translation></message>
+        <message><source>Joy3 LeftStickX</source><translation>手柄 3 左摇杆 X 轴</translation></message>
+        <message><source>Joy3 LeftStickY</source><translation>手柄 3 左摇杆 Y 轴</translation></message>
+        <message><source>Joy3 LeftTrigger</source><translation>手柄 3 左扳机</translation></message>
+        <message><source>Joy3 Right</source><translation>手柄 3 方向键右</translation></message>
+        <message><source>Joy3 RightShoulder</source><translation>手柄 3 右肩键</translation></message>
+        <message><source>Joy3 RightStick</source><translation>手柄 3 右摇杆按键</translation></message>
+        <message><source>Joy3 RightStickX</source><translation>手柄 3 右摇杆 X 轴</translation></message>
+        <message><source>Joy3 RightStickY</source><translation>手柄 3 右摇杆 Y 轴</translation></message>
+        <message><source>Joy3 RightTrigger</source><translation>手柄 3 右扳机</translation></message>
+        <message><source>Joy3 Start</source><translation>手柄 3 开始键</translation></message>
+        <message><source>Joy3 Up</source><translation>手柄 3 方向键上</translation></message>
+        <message><source>Joy3 X</source><translation>手柄 3 X</translation></message>
+        <message><source>Joy3 Y</source><translation>手柄 3 Y</translation></message>
+        <message><source>Joy4 A</source><translation>手柄 4 A</translation></message>
+        <message><source>Joy4 B</source><translation>手柄 4 B</translation></message>
+        <message><source>Joy4 Back</source><translation>手柄 4 返回键</translation></message>
+        <message><source>Joy4 Down</source><translation>手柄 4 方向键下</translation></message>
+        <message><source>Joy4 Guide</source><translation>手柄 4 导航键</translation></message>
+        <message><source>Joy4 Left</source><translation>手柄 4 方向键左</translation></message>
+        <message><source>Joy4 LeftShoulder</source><translation>手柄 4 左肩键</translation></message>
+        <message><source>Joy4 LeftStick</source><translation>手柄 4 左摇杆按键</translation></message>
+        <message><source>Joy4 LeftStickX</source><translation>手柄 4 左摇杆 X 轴</translation></message>
+        <message><source>Joy4 LeftStickY</source><translation>手柄 4 左摇杆 Y 轴</translation></message>
+        <message><source>Joy4 LeftTrigger</source><translation>手柄 4 左扳机</translation></message>
+        <message><source>Joy4 Right</source><translation>手柄 4 方向键右</translation></message>
+        <message><source>Joy4 RightShoulder</source><translation>手柄 4 右肩键</translation></message>
+        <message><source>Joy4 RightStick</source><translation>手柄 4 右摇杆按键</translation></message>
+        <message><source>Joy4 RightStickX</source><translation>手柄 4 右摇杆 X 轴</translation></message>
+        <message><source>Joy4 RightStickY</source><translation>手柄 4 右摇杆 Y 轴</translation></message>
+        <message><source>Joy4 RightTrigger</source><translation>手柄 4 右扳机</translation></message>
+        <message><source>Joy4 Start</source><translation>手柄 4 开始键</translation></message>
+        <message><source>Joy4 Up</source><translation>手柄 4 方向键上</translation></message>
+        <message><source>Joy4 X</source><translation>手柄 4 X</translation></message>
+        <message><source>Joy4 Y</source><translation>手柄 4 Y</translation></message>
+        <message><source>KP_0</source><translation>小键盘 0</translation></message>
+        <message><source>KP_1</source><translation>小键盘 1</translation></message>
+        <message><source>KP_2</source><translation>小键盘 2</translation></message>
+        <message><source>KP_3</source><translation>小键盘 3</translation></message>
+        <message><source>KP_4</source><translation>小键盘 4</translation></message>
+        <message><source>KP_5</source><translation>小键盘 5</translation></message>
+        <message><source>KP_6</source><translation>小键盘 6</translation></message>
+        <message><source>KP_7</source><translation>小键盘 7</translation></message>
+        <message><source>KP_8</source><translation>小键盘 8</translation></message>
+        <message><source>KP_9</source><translation>小键盘 9</translation></message>
+        <message><source>KP_Add</source><translation>小键盘 +</translation></message>
+        <message><source>KP_Begin</source><translation>小键盘 起始</translation></message>
+        <message><source>KP_Decimal</source><translation>小键盘 小数点</translation></message>
+        <message><source>KP_Delete</source><translation>小键盘 删除</translation></message>
+        <message><source>KP_Divide</source><translation>小键盘 ÷</translation></message>
+        <message><source>KP_Down</source><translation>小键盘 下</translation></message>
+        <message><source>KP_End</source><translation>小键盘 行尾</translation></message>
+        <message><source>KP_Enter</source><translation>小键盘 回车</translation></message>
+        <message><source>KP_Equal</source><translation>小键盘 =</translation></message>
+        <message><source>KP_Home</source><translation>小键盘 行首</translation></message>
+        <message><source>KP_Insert</source><translation>小键盘 插入</translation></message>
+        <message><source>KP_Left</source><translation>小键盘 左</translation></message>
+        <message><source>KP_Multiply</source><translation>小键盘 ×</translation></message>
+        <message><source>KP_Next</source><translation>小键盘 下一页</translation></message>
+        <message><source>KP_Prior</source><translation>小键盘 上一页</translation></message>
+        <message><source>KP_Right</source><translation>小键盘 右</translation></message>
+        <message><source>KP_Separator</source><translation>小键盘 分隔符</translation></message>
+        <message><source>KP_Space</source><translation>小键盘 空格</translation></message>
+        <message><source>KP_Subtract</source><translation>小键盘 −</translation></message>
+        <message><source>KP_Tab</source><translation>小键盘 制表</translation></message>
+        <message><source>KP_Up</source><translation>小键盘 上</translation></message>
+        <message><source>Kana_Lock</source><translation>假名锁定键</translation></message>
+        <message><source>Kana_Shift</source><translation>假名切换键</translation></message>
+        <message><source>Kanji</source><translation>汉字键</translation></message>
+        <message><source>Katakana</source><translation>片假名键</translation></message>
+        <message><source>Left Shoulder</source><translation>左肩键</translation></message>
+        <message><source>LeftX</source><translation>左摇杆 X 轴</translation></message>
+        <message><source>LeftY</source><translation>左摇杆 Y 轴</translation></message>
+        <message><source>Linefeed</source><translation>换行键</translation></message>
+        <message><source>Massyo</source><translation>注销键</translation></message>
+        <message><source>Menu</source><translation>菜单键</translation></message>
+        <message><source>Meta</source><translation>元键</translation></message>
+        <message><source>Meta_L</source><translation>左元键</translation></message>
+        <message><source>Meta_R</source><translation>右元键</translation></message>
+        <message><source>Mode_switch</source><translation>模式切换键</translation></message>
+        <message><source>Mouse X coord</source><translation>鼠标 X 坐标</translation></message>
+        <message><source>Mouse Y coord</source><translation>鼠标 Y 坐标</translation></message>
+        <message><source>Mouse wheel</source><translation>鼠标滚轮</translation></message>
+        <message><source>Muhenkan</source><translation>无转换键</translation></message>
+        <message><source>Multi_key</source><translation>组合键</translation></message>
+        <message><source>MultipleCandidate</source><translation>多个候选项键</translation></message>
+        <message><source>Next</source><translation>下一页键</translation></message>
+        <message><source>Ntilde</source><translation>Ñ</translation></message>
+        <message><source>Num_Lock</source><translation>数字锁定键</translation></message>
+        <message><source>Oacute</source><translation>Ó</translation></message>
+        <message><source>Ocircumflex</source><translation>Ô</translation></message>
+        <message><source>Odiaeresis</source><translation>Ö</translation></message>
+        <message><source>Ograve</source><translation>Ò</translation></message>
+        <message><source>Oslash</source><translation>Ø</translation></message>
+        <message><source>Otilde</source><translation>Õ</translation></message>
+        <message><source>Paint frame %1</source><translation>绘制第 %1 帧输入</translation></message>
+        <message><source>Paint frames %1 - %2</source><translation>绘制第 %1 至 %2 帧输入</translation></message>
+        <message><source>PreviousCandidate</source><translation>上一个候选项键</translation></message>
+        <message><source>Prior</source><translation>上一页键</translation></message>
+        <message><source>Realtime nsec</source><translation>实时时钟纳秒数</translation></message>
+        <message><source>Realtime sec</source><translation>实时时钟秒数</translation></message>
+        <message><source>Remove frames %1 - %2</source><translation>移除第 %1 至 %2 帧</translation></message>
+        <message><source>Return</source><translation>回车键</translation></message>
+        <message><source>Right Shoulder</source><translation>右肩键</translation></message>
+        <message><source>RightX</source><translation>右摇杆 X 轴</translation></message>
+        <message><source>RightY</source><translation>右摇杆 Y 轴</translation></message>
+        <message><source>Romaji</source><translation>罗马字键</translation></message>
+        <message><source>Scroll_Lock</source><translation>滚动锁定键</translation></message>
+        <message><source>Select</source><translation>选择键</translation></message>
+        <message><source>Shift</source><translation>换挡键</translation></message>
+        <message><source>Shift_L</source><translation>左换挡键</translation></message>
+        <message><source>Shift_Lock</source><translation>换挡锁定键</translation></message>
+        <message><source>Shift_R</source><translation>右换挡键</translation></message>
+        <message><source>SingleCandidate</source><translation>单个候选项键</translation></message>
+        <message><source>Super_L</source><translation>左 Super 键</translation></message>
+        <message><source>Super_R</source><translation>右 Super 键</translation></message>
+        <message><source>Sys_Req</source><translation>系统请求键</translation></message>
+        <message><source>THORN</source><translation>Þ</translation></message>
+        <message><source>Tab</source><translation>制表键</translation></message>
+        <message><source>Touroku</source><translation>登记键</translation></message>
+        <message><source>Uacute</source><translation>Ú</translation></message>
+        <message><source>Ucircumflex</source><translation>Û</translation></message>
+        <message><source>Udiaeresis</source><translation>Ü</translation></message>
+        <message><source>Ugrave</source><translation>Ù</translation></message>
+        <message><source>Yacute</source><translation>Ý</translation></message>
+        <message><source>Zenkaku</source><translation>全角键</translation></message>
+        <message><source>Zenkaku_Hankaku</source><translation>全半角切换键</translation></message>
+        <message><source>aacute</source><translation>á</translation></message>
+        <message><source>acircumflex</source><translation>â</translation></message>
+        <message><source>acute</source><translation>´</translation></message>
+        <message><source>adiaeresis</source><translation>ä</translation></message>
+        <message><source>ae</source><translation>æ</translation></message>
+        <message><source>agrave</source><translation>à</translation></message>
+        <message><source>ampersand</source><translation>&amp;</translation></message>
+        <message><source>apostrophe</source><translation>'</translation></message>
+        <message><source>aring</source><translation>å</translation></message>
+        <message><source>asciicircum</source><translation>^</translation></message>
+        <message><source>asciitilde</source><translation>~</translation></message>
+        <message><source>asterisk</source><translation>*</translation></message>
+        <message><source>at</source><translation>@</translation></message>
+        <message><source>atilde</source><translation>ã</translation></message>
+        <message><source>backslash</source><translation>\</translation></message>
+        <message><source>bar</source><translation>|</translation></message>
+        <message><source>braceleft</source><translation>{</translation></message>
+        <message><source>braceright</source><translation>}</translation></message>
+        <message><source>bracketleft</source><translation>[</translation></message>
+        <message><source>bracketright</source><translation>]</translation></message>
+        <message><source>braille_dot_1</source><translation>盲文点 1</translation></message>
+        <message><source>braille_dot_10</source><translation>盲文点 10</translation></message>
+        <message><source>braille_dot_2</source><translation>盲文点 2</translation></message>
+        <message><source>braille_dot_3</source><translation>盲文点 3</translation></message>
+        <message><source>braille_dot_4</source><translation>盲文点 4</translation></message>
+        <message><source>braille_dot_5</source><translation>盲文点 5</translation></message>
+        <message><source>braille_dot_6</source><translation>盲文点 6</translation></message>
+        <message><source>braille_dot_7</source><translation>盲文点 7</translation></message>
+        <message><source>braille_dot_8</source><translation>盲文点 8</translation></message>
+        <message><source>braille_dot_9</source><translation>盲文点 9</translation></message>
+        <message><source>brokenbar</source><translation>¦</translation></message>
+        <message><source>ccedilla</source><translation>ç</translation></message>
+        <message><source>cedilla</source><translation>¸</translation></message>
+        <message><source>cent</source><translation>¢</translation></message>
+        <message><source>colon</source><translation>:</translation></message>
+        <message><source>comma</source><translation>,</translation></message>
+        <message><source>copyright</source><translation>©</translation></message>
+        <message><source>currency</source><translation>¤</translation></message>
+        <message><source>degree</source><translation>°</translation></message>
+        <message><source>diaeresis</source><translation>¨</translation></message>
+        <message><source>division</source><translation>÷</translation></message>
+        <message><source>dollar</source><translation>$</translation></message>
+        <message><source>eacute</source><translation>é</translation></message>
+        <message><source>ecircumflex</source><translation>ê</translation></message>
+        <message><source>ediaeresis</source><translation>ë</translation></message>
+        <message><source>egrave</source><translation>è</translation></message>
+        <message><source>equal</source><translation>=</translation></message>
+        <message><source>eth</source><translation>ð</translation></message>
+        <message><source>exclam</source><translation>!</translation></message>
+        <message><source>exclamdown</source><translation>¡</translation></message>
+        <message><source>grave</source><translation>`</translation></message>
+        <message><source>greater</source><translation>&gt;</translation></message>
+        <message><source>guillemotleft</source><translation>«</translation></message>
+        <message><source>guillemotright</source><translation>»</translation></message>
+        <message><source>hyphen</source><translation>-</translation></message>
+        <message><source>iacute</source><translation>í</translation></message>
+        <message><source>icircumflex</source><translation>î</translation></message>
+        <message><source>idiaeresis</source><translation>ï</translation></message>
+        <message><source>igrave</source><translation>ì</translation></message>
+        <message><source>less</source><translation>&lt;</translation></message>
+        <message><source>macron</source><translation>¯</translation></message>
+        <message><source>masculine</source><translation>º</translation></message>
+        <message><source>minus</source><translation>-</translation></message>
+        <message><source>mu</source><translation>µ</translation></message>
+        <message><source>multiply</source><translation>×</translation></message>
+        <message><source>nobreakspace</source><translation>不换行空格键</translation></message>
+        <message><source>notsign</source><translation>¬</translation></message>
+        <message><source>ntilde</source><translation>ñ</translation></message>
+        <message><source>numbersign</source><translation>#</translation></message>
+        <message><source>oacute</source><translation>ó</translation></message>
+        <message><source>ocircumflex</source><translation>ô</translation></message>
+        <message><source>odiaeresis</source><translation>ö</translation></message>
+        <message><source>ograve</source><translation>ò</translation></message>
+        <message><source>onehalf</source><translation>½</translation></message>
+        <message><source>onequarter</source><translation>¼</translation></message>
+        <message><source>onesuperior</source><translation>¹</translation></message>
+        <message><source>ordfeminine</source><translation>ª</translation></message>
+        <message><source>oslash</source><translation>ø</translation></message>
+        <message><source>otilde</source><translation>õ</translation></message>
+        <message><source>paragraph</source><translation>¶</translation></message>
+        <message><source>parenleft</source><translation>(</translation></message>
+        <message><source>parenright</source><translation>)</translation></message>
+        <message><source>percent</source><translation>%</translation></message>
+        <message><source>period</source><translation>.</translation></message>
+        <message><source>periodcentered</source><translation>·</translation></message>
+        <message><source>plus</source><translation>+</translation></message>
+        <message><source>plusminus</source><translation>±</translation></message>
+        <message><source>question</source><translation>?</translation></message>
+        <message><source>questiondown</source><translation>¿</translation></message>
+        <message><source>quotedbl</source><translation>"</translation></message>
+        <message><source>registered</source><translation>®</translation></message>
+        <message><source>section</source><translation>§</translation></message>
+        <message><source>semicolon</source><translation>;</translation></message>
+        <message><source>slash</source><translation>/</translation></message>
+        <message><source>space</source><translation>空格键</translation></message>
+        <message><source>ssharp</source><translation>ß</translation></message>
+        <message><source>sterling</source><translation>£</translation></message>
+        <message><source>thorn</source><translation>þ</translation></message>
+        <message><source>threequarters</source><translation>¾</translation></message>
+        <message><source>threesuperior</source><translation>³</translation></message>
+        <message><source>twosuperior</source><translation>²</translation></message>
+        <message><source>uacute</source><translation>ú</translation></message>
+        <message><source>ucircumflex</source><translation>û</translation></message>
+        <message><source>udiaeresis</source><translation>ü</translation></message>
+        <message><source>ugrave</source><translation>ù</translation></message>
+        <message><source>underscore</source><translation>_</translation></message>
+        <message><source>yacute</source><translation>ý</translation></message>
+        <message><source>ydiaeresis</source><translation>ÿ</translation></message>
+        <message><source>yen</source><translation>¥</translation></message>
     </context>
 </TS>

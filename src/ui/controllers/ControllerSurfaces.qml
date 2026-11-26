@@ -1,25 +1,31 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "../.."
 
 Item {
     id: root
     property var backend
 
     function open(surfaceId) {
-        if (surfaceId === "inputmapping" || surfaceId === "input-mapping") {
+        if (surfaceId === "input-mapping") {
             if (!backend || !backend.connected)
                 return
             root.selectedRow = -1
             backend.loadInputMappings()
             mappingDialog.open()
-        } else if (surfaceId === "controller" || surfaceId === "controller-inputs") {
-            if (backend && backend.connected)
-                backend.loadControllerInputs()
+        } else if (surfaceId === "controller-inputs") {
             controllerDialog.open()
         }
     }
     property int selectedRow: -1
+    readonly property int controllerCount: backend?.connected ? backend.controllerInputs.length : 0
+    readonly property bool gameActive: backend?.state.status === 2
+    onGameActiveChanged: {
+        if (!gameActive)
+            controllerDialog.close()
+    }
     readonly property bool canEditMapping: backend && backend.connected && backend.state.status === 0
     readonly property bool hasMappingSelection: selectedRow >= 0 && selectedRow < mappingRows.count
 
@@ -30,11 +36,13 @@ Item {
             if (!root.backend.connected) {
                 keyCapture.close()
                 mappingDialog.close()
+                controllerDialog.close()
             }
         }
     }
 
     Dialog {
+        Material.roundedScale: Material.NotRounded
         id: mappingDialog
         title: qsTr("Input mapping")
         modal: true
@@ -48,6 +56,7 @@ Item {
             spacing: 10
 
             TabBar {
+                Material.roundedScale: Material.NotRounded
                 id: tabs
                 Layout.fillWidth: true
                 onCurrentIndexChanged: root.selectedRow = -1
@@ -76,21 +85,21 @@ Item {
                     required property int index
                     required property var modelData
                     width: mappingRows.width
-                    height: 28
+                    height: theme.controlHeight
                     color: root.selectedRow === index ? mappingDialog.palette.highlight
                         : (index % 2 ? mappingDialog.palette.alternateBase : mappingDialog.palette.base)
                     RowLayout {
                         anchors.fill: parent
                         anchors.margins: 6
                         Label {
-                            text: qsTranslate("tasui", modelData.label)
+                            text: root.backend.translateDisplay(modelData.label)
                             color: root.selectedRow === index ? mappingDialog.palette.highlightedText : mappingDialog.palette.text
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
                             elide: Text.ElideRight
                         }
                         Label {
-                            text: modelData.binding
+                            text: root.backend.mappingDisplayBinding(modelData)
                             color: root.selectedRow === index ? mappingDialog.palette.highlightedText : mappingDialog.palette.text
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
@@ -133,6 +142,7 @@ Item {
     }
 
     Dialog {
+        Material.roundedScale: Material.NotRounded
         id: keyCapture
         title: ""
         modal: true
@@ -147,271 +157,306 @@ Item {
     }
 
     Dialog {
+        Material.roundedScale: Material.NotRounded
         id: controllerDialog
         title: qsTr("Controller inputs")
-        modal: true
-        width: 760
-        height: 680
+        width: Math.min(760, Overlay.overlay.width - 24)
+        height: Math.min(680, Overlay.overlay.height - 24)
         anchors.centerIn: Overlay.overlay
+        closePolicy: Popup.CloseOnEscape
+        standardButtons: Dialog.Close
         padding: 12
+
+        function connectPanel() {
+            if (root.backend?.connected) {
+                root.backend.setControllerPanelVisible(true)
+                root.backend.loadControllerInputs()
+            }
+        }
+
+        onAboutToShow: {
+            controllerTabs.currentIndex = 0
+            connectPanel()
+        }
+        onAboutToHide: {
+            if (root.backend?.connected)
+                root.backend.setControllerPanelVisible(false)
+            for (let i = 0; i < controllerPages.count; ++i)
+                controllerPages.itemAt(i).draft = null
+        }
+
+        Timer {
+            interval: 100
+            repeat: true
+            running: controllerDialog.visible && !!root.backend?.connected
+            onTriggered: root.backend.loadControllerInputs()
+        }
 
         contentItem: ColumnLayout {
             spacing: 8
+
             TabBar {
+                Material.roundedScale: Material.NotRounded
                 id: controllerTabs
                 Layout.fillWidth: true
+                visible: root.controllerCount > 0
                 Repeater {
-                    model: 4
-                    TabButton { required property int index; text: qsTr("Controller %1").arg(index + 1) }
+                    model: root.controllerCount
+                    TabButton {
+                        required property int index
+                        text: qsTr("Controller %1").arg(index + 1)
+                    }
                 }
             }
+
+            Label {
+                visible: root.controllerCount === 0
+                text: qsTr("No controllers configured.")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+
             StackLayout {
                 currentIndex: controllerTabs.currentIndex
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Repeater { id: controllerPages
-                    model: 4
-                    Item {
-                        id: controllerPage
+                Repeater {
+                    id: controllerPages
+                    model: root.controllerCount
+
+                    ScrollView {
+                        id: page
                         required property int index
-                        property int leftX: 0
-                        property int leftY: 0
-                        property int rightX: 0
-                        property int rightY: 0
-                        property int leftTrigger: 0
-                        property int buttonMask: 0
-                        function loadFromBackend() {
-                            if (!root.backend || root.backend.controllerInputs.length <= index)
-                                return
-                            var state = root.backend.controllerInputs[index]
-                            if (!state || !state.axes || state.axes.length !== 6)
-                                return
-                            leftX = state.axes[0]
-                            leftY = state.axes[1]
-                            rightX = state.axes[2]
-                            rightY = state.axes[3]
-                            leftTrigger = state.axes[4]
-                            rightTrigger = state.axes[5]
-                            buttonMask = state.buttons
+                        readonly property var snapshot: root.backend.controllerInputs[index]
+                        readonly property bool editable: !!snapshot?.editable && root.gameActive
+                                                         && root.backend.state.recording !== 2 && controllerDialog.visible
+                        readonly property var displayed: draft ?? (editable && root.backend.state.paused
+                                                                    ? snapshot?.override : null) ?? snapshot
+                        property var draft: null
+                        contentWidth: availableWidth
+                        clip: true
+
+                        onEditableChanged: if (!editable) draft = null
+                        onSnapshotChanged: {
+                            if (draft && snapshot?.override
+                                    && draft.buttons === snapshot.override.buttons
+                                    && draft.axes.every((value, axis) => value === snapshot.override.axes[axis]))
+                                draft = null
                         }
-                        function setButton(bit, pressed) {
-                            buttonMask = pressed ? (buttonMask | (1 << bit)) : (buttonMask & ~(1 << bit))
-                        }
-                        Component.onCompleted: loadFromBackend()
+
                         Connections {
                             target: root.backend
-                            function onControllerInputsChanged() { controllerPage.loadFromBackend() }
+                            function onErrorChanged() { if (root.backend.error) page.draft = null }
                         }
-                        property int rightTrigger: 0
+
+                        function setAxes(first, x, y) {
+                            if (!editable)
+                                return
+                            const previous = draft ?? snapshot.override ?? snapshot
+                            const axes = previous.axes.slice()
+                            axes[first] = x
+                            if (y !== undefined)
+                                axes[first + 1] = y
+                            submit(axes, previous.buttons)
+                        }
+
+                        function setButton(bit, checked) {
+                            if (!editable)
+                                return
+                            const previous = draft ?? snapshot.override ?? snapshot
+                            const mask = 1 << bit
+                            submit(previous.axes, checked ? previous.buttons | mask : previous.buttons & ~mask)
+                        }
+
+                        function submit(axes, buttons) {
+                            draft = {axes, buttons}
+                            root.backend.setControllerInputs(index, draft)
+                        }
 
                         GridLayout {
-                            anchors.fill: parent
-                            columns: 2
+                            width: page.availableWidth
+                            columns: width >= 600 ? 2 : 1
                             columnSpacing: 10
                             rowSpacing: 10
 
-                            GroupBox {
+                            Stick {
                                 title: qsTr("Left Stick")
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    RowLayout {
-                                        Label { text: qsTr("X:") }
-                                        SpinBox {
-                                            from: -32768; to: 32767
-                                            value: controllerPage.leftX
-                                            onValueChanged: controllerPage.leftX = value
-                                        }
-                                        Label { text: qsTr("Y:") }
-                                        SpinBox {
-                                            from: -32768; to: 32767
-                                            value: controllerPage.leftY
-                                            onValueChanged: controllerPage.leftY = value
-                                        }
-                                    }
-                                    AxisPad {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        xAxis: controllerPage.leftX
-                                        yAxis: controllerPage.leftY
-                                        onAxesChanged: {
-                                            controllerPage.leftX = xAxis
-                                            controllerPage.leftY = yAxis
-                                        }
-                                    }
-                                }
+                                interactive: page.editable
+                                xAxis: page.displayed?.axes[0] ?? 0
+                                yAxis: page.displayed?.axes[1] ?? 0
+                                onXEdited: value => page.setAxes(0, value)
+                                onYEdited: value => page.setAxes(1, value)
+                                onAxesEdited: (x, y) => page.setAxes(0, x, y)
                             }
-                            GroupBox {
+
+                            Stick {
                                 title: qsTr("Right Stick")
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    RowLayout {
-                                        Label { text: qsTr("X:") }
-                                        SpinBox {
-                                            from: -32768; to: 32767
-                                            value: controllerPage.rightX
-                                            onValueChanged: controllerPage.rightX = value
-                                        }
-                                        Label { text: qsTr("Y:") }
-                                        SpinBox {
-                                            from: -32768; to: 32767
-                                            value: controllerPage.rightY
-                                            onValueChanged: controllerPage.rightY = value
-                                        }
-                                    }
-                                    AxisPad {
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        xAxis: controllerPage.rightX
-                                        yAxis: controllerPage.rightY
-                                        onAxesChanged: {
-                                            controllerPage.rightX = xAxis
-                                            controllerPage.rightY = yAxis
-                                        }
-                                    }
-                                }
+                                interactive: page.editable
+                                xAxis: page.displayed?.axes[2] ?? 0
+                                yAxis: page.displayed?.axes[3] ?? 0
+                                onXEdited: value => page.setAxes(2, value)
+                                onYEdited: value => page.setAxes(3, value)
+                                onAxesEdited: (x, y) => page.setAxes(2, x, y)
                             }
-                            GroupBox {
+
+                            FlatGroupBox {
                                 title: qsTr("Triggers")
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    GroupBox {
+                                Layout.alignment: Qt.AlignTop
+                                contentItem: ColumnLayout {
+                                    Trigger {
                                         title: qsTr("Left Trigger")
-                                        Layout.fillWidth: true
-                                        Slider {
-                                            anchors.left: parent.left; anchors.right: parent.right
-                                            from: -32768; to: 32767
-                                            value: controllerPage.leftTrigger
-                                            onValueChanged: controllerPage.leftTrigger = Math.round(value)
-                                        }
-                                        SpinBox {
-                                            anchors.bottom: parent.bottom
-                                            from: -32768; to: 32767
-                                            value: controllerPage.leftTrigger
-                                            onValueChanged: controllerPage.leftTrigger = value
-                                        }
+                                        interactive: page.editable
+                                        axis: page.displayed?.axes[4] ?? 0
+                                        onAxisEdited: value => page.setAxes(4, value)
                                     }
-                                    GroupBox {
+                                    Trigger {
                                         title: qsTr("Right Trigger")
-                                        Layout.fillWidth: true
-                                        Slider {
-                                            anchors.left: parent.left; anchors.right: parent.right
-                                            from: -32768; to: 32767
-                                            value: controllerPage.rightTrigger
-                                            onValueChanged: controllerPage.rightTrigger = Math.round(value)
-                                        }
-                                        SpinBox {
-                                            anchors.bottom: parent.bottom
-                                            from: -32768; to: 32767
-                                            value: controllerPage.rightTrigger
-                                            onValueChanged: controllerPage.rightTrigger = value
-                                        }
+                                        interactive: page.editable
+                                        axis: page.displayed?.axes[5] ?? 0
+                                        onAxisEdited: value => page.setAxes(5, value)
                                     }
                                 }
                             }
-                            GroupBox {
+
+                            FlatGroupBox {
                                 title: qsTr("Buttons")
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                GridLayout {
-                                    anchors.fill: parent
+                                contentItem: GridLayout {
                                     columns: 4
-                                    CheckBox { text: qsTr("A"); checked: (controllerPage.buttonMask & (1 << 0)) !== 0; onToggled: controllerPage.setButton(0, checked); Layout.row: 0; Layout.column: 0 }
-                                    CheckBox { text: qsTr("B"); checked: (controllerPage.buttonMask & (1 << 1)) !== 0; onToggled: controllerPage.setButton(1, checked); Layout.row: 0; Layout.column: 1 }
-                                    CheckBox { text: qsTr("X"); checked: (controllerPage.buttonMask & (1 << 2)) !== 0; onToggled: controllerPage.setButton(2, checked); Layout.row: 0; Layout.column: 2 }
-                                    CheckBox { text: qsTr("Y"); checked: (controllerPage.buttonMask & (1 << 3)) !== 0; onToggled: controllerPage.setButton(3, checked); Layout.row: 0; Layout.column: 3 }
-                                    CheckBox { text: qsTr("Left button"); checked: (controllerPage.buttonMask & (1 << 9)) !== 0; onToggled: controllerPage.setButton(9, checked); Layout.row: 1; Layout.column: 0; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Right button"); checked: (controllerPage.buttonMask & (1 << 10)) !== 0; onToggled: controllerPage.setButton(10, checked); Layout.row: 1; Layout.column: 2; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Left stick"); checked: (controllerPage.buttonMask & (1 << 7)) !== 0; onToggled: controllerPage.setButton(7, checked); Layout.row: 2; Layout.column: 0; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Right stick"); checked: (controllerPage.buttonMask & (1 << 8)) !== 0; onToggled: controllerPage.setButton(8, checked); Layout.row: 2; Layout.column: 2; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Back"); checked: (controllerPage.buttonMask & (1 << 4)) !== 0; onToggled: controllerPage.setButton(4, checked); Layout.row: 3; Layout.column: 0 }
-                                    CheckBox { text: qsTr("Guide"); checked: (controllerPage.buttonMask & (1 << 5)) !== 0; onToggled: controllerPage.setButton(5, checked); Layout.row: 3; Layout.column: 1; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Start"); checked: (controllerPage.buttonMask & (1 << 6)) !== 0; onToggled: controllerPage.setButton(6, checked); Layout.row: 3; Layout.column: 3 }
-                                    CheckBox { text: qsTr("Up"); checked: (controllerPage.buttonMask & (1 << 11)) !== 0; onToggled: controllerPage.setButton(11, checked); Layout.row: 4; Layout.column: 1; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Left"); checked: (controllerPage.buttonMask & (1 << 13)) !== 0; onToggled: controllerPage.setButton(13, checked); Layout.row: 5; Layout.column: 0; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Right"); checked: (controllerPage.buttonMask & (1 << 14)) !== 0; onToggled: controllerPage.setButton(14, checked); Layout.row: 5; Layout.column: 2; Layout.columnSpan: 2 }
-                                    CheckBox { text: qsTr("Down"); checked: (controllerPage.buttonMask & (1 << 12)) !== 0; onToggled: controllerPage.setButton(12, checked); Layout.row: 6; Layout.column: 1; Layout.columnSpan: 2 }
+                                    Repeater {
+                                        model: [
+                                            {label: qsTr("A"), bit: 0, row: 0, column: 0, span: 1},
+                                            {label: qsTr("B"), bit: 1, row: 0, column: 1, span: 1},
+                                            {label: qsTr("X"), bit: 2, row: 0, column: 2, span: 1},
+                                            {label: qsTr("Y"), bit: 3, row: 0, column: 3, span: 1},
+                                            {label: qsTr("Left button"), bit: 9, row: 1, column: 0, span: 2},
+                                            {label: qsTr("Right button"), bit: 10, row: 1, column: 2, span: 2},
+                                            {label: qsTr("Left stick"), bit: 7, row: 2, column: 0, span: 2},
+                                            {label: qsTr("Right stick"), bit: 8, row: 2, column: 2, span: 2},
+                                            {label: qsTr("Back"), bit: 4, row: 3, column: 0, span: 1},
+                                            {label: qsTr("Guide"), bit: 5, row: 3, column: 1, span: 2},
+                                            {label: qsTr("Start"), bit: 6, row: 3, column: 3, span: 1},
+                                            {label: qsTr("Up"), bit: 11, row: 4, column: 1, span: 2},
+                                            {label: qsTr("Left"), bit: 13, row: 5, column: 0, span: 2},
+                                            {label: qsTr("Right"), bit: 14, row: 5, column: 2, span: 2},
+                                            {label: qsTr("Down"), bit: 12, row: 6, column: 1, span: 2},
+                                        ]
+                                        SquareCheckBox {
+                                            required property var modelData
+                                            Layout.row: modelData.row
+                                            Layout.column: modelData.column
+                                            Layout.columnSpan: modelData.span
+                                            text: modelData.label
+                                            checked: ((page.displayed?.buttons ?? 0) & (1 << modelData.bit)) !== 0
+                                            enabled: page.editable
+                                            onToggled: page.setButton(modelData.bit, checked)
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Button {
-                    text: qsTr("Refresh")
-                    enabled: root.backend && root.backend.connected
-                    onClicked: root.backend.loadControllerInputs()
-                }
-                Button {
-                    text: qsTr("Apply")
-                    enabled: root.backend && root.backend.connected
-                    onClicked: {
-                        var page = controllerTabs.currentIndex
-                        var item = controllerPages.itemAt(page)
-                        if (item)
-                            root.backend.setControllerInputs(page, {
-                                axes: [item.leftX, item.leftY, item.rightX, item.rightY, item.leftTrigger, item.rightTrigger],
-                                buttons: item.buttonMask
-                            })
                     }
                 }
             }
         }
     }
 
-    component AxisPad: Item {
-        id: axisPad
-        property int xAxis: 0
-        property int yAxis: 0
-        signal axesChanged()
-        implicitWidth: 200
-        implicitHeight: 200
+    component AxisValue: SquareSpinBox {
+        from: -32768
+        to: 32767
+        editable: true
+        Layout.fillWidth: true
+    }
 
-        onXAxisChanged: axisCanvas.requestPaint()
-        onYAxisChanged: axisCanvas.requestPaint()
-
-        function setAxes(mouse) {
-            xAxis = Math.max(-32768, Math.min(32767, Math.round((mouse.x / width - 0.5) * 65536)))
-            yAxis = Math.max(-32768, Math.min(32767, Math.round((mouse.y / height - 0.5) * 65536)))
-            axesChanged()
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: "transparent"
-            border.color: "#808080"
-            Canvas {
-                id: axisCanvas
-                anchors.fill: parent
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    ctx.strokeStyle = "#808080"
-                    ctx.beginPath()
-                    ctx.moveTo(width / 2, 0); ctx.lineTo(width / 2, height)
-                    ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2)
-                    ctx.stroke()
-                    ctx.fillStyle = "#e0e0e0"
-                    ctx.beginPath()
-                    ctx.arc(width / 2 + axisPad.xAxis * width / 65536,
-                            height / 2 + axisPad.yAxis * height / 65536, 5, 0, Math.PI * 2)
-                    ctx.fill()
+    component Stick: FlatGroupBox {
+        id: stick
+        required property bool interactive
+        required property int xAxis
+        required property int yAxis
+        signal xEdited(int axis)
+        signal yEdited(int axis)
+        signal axesEdited(int x, int y)
+        Layout.fillWidth: true
+        contentItem: ColumnLayout {
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("X:") }
+                AxisValue {
+                    value: stick.xAxis
+                    enabled: stick.interactive
+                    onValueModified: stick.xEdited(value)
+                }
+                Label { text: qsTr("Y:") }
+                AxisValue {
+                    value: stick.yAxis
+                    enabled: stick.interactive
+                    onValueModified: stick.yEdited(value)
                 }
             }
-            MouseArea {
-                anchors.fill: parent
-                onPressed: function(mouse) { axisPad.setAxes(mouse) }
-                onPositionChanged: function(mouse) {
-                    if (pressed)
-                        axisPad.setAxes(mouse)
+
+            Rectangle {
+                id: pad
+                Layout.fillWidth: true
+                implicitHeight: 160
+                color: "transparent"
+                border.color: theme.border
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 1
+                    height: parent.height
+                    color: theme.border
                 }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: 1
+                    color: theme.border
+                }
+                Rectangle {
+                    width: 10
+                    height: 10
+                    radius: 5
+                    color: theme.accent
+                    x: (stick.xAxis + 32768) * (pad.width - width) / 65535
+                    y: (stick.yAxis + 32768) * (pad.height - height) / 65535
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: stick.interactive
+                    preventStealing: true
+                    function updateAxes(mouse) {
+                        const x = Math.max(-32768, Math.min(32767, Math.round(mouse.x / width * 65535) - 32768))
+                        const y = Math.max(-32768, Math.min(32767, Math.round(mouse.y / height * 65535) - 32768))
+                        stick.axesEdited(x, y)
+                    }
+                    onPressed: mouse => updateAxes(mouse)
+                    onPositionChanged: mouse => { if (pressed) updateAxes(mouse) }
+                }
+            }
+        }
+    }
+
+    component Trigger: FlatGroupBox {
+        id: trigger
+        required property bool interactive
+        required property int axis
+        signal axisEdited(int axis)
+        Layout.fillWidth: true
+        contentItem: RowLayout {
+            Slider {
+                Layout.fillWidth: true
+                from: -32768
+                to: 32767
+                value: trigger.axis
+                enabled: trigger.interactive
+                onMoved: trigger.axisEdited(Math.round(value))
+            }
+            AxisValue {
+                Layout.fillWidth: false
+                value: trigger.axis
+                enabled: trigger.interactive
+                onValueModified: trigger.axisEdited(value)
             }
         }
     }

@@ -1,178 +1,469 @@
 #!/usr/bin/env python3
-"""Verify the UI geometry exported by TASUI_GEOMETRY.
+"""Drive the offscreen geometry fixture, or check an exported snapshot."""
 
-Rules:
-1. Every interactive control is exactly one control height (36 px).
-2. Controls that sit next to each other in a row share the same top and bottom.
-3. No large rectangle keeps a border line or rounded corners.
-4. No QQuickFrame containers remain.
-5. The preview fits the main window at its current size.
-6. Controls fit horizontally; vertically scrolling controls can be below the fold.
-
-Exit status 0 when all rules pass.
-"""
-
+import argparse
 import json
+import os
+from itertools import combinations
+from pathlib import Path
+import shutil
+import socket
+import subprocess
 import sys
+from threading import Thread
 
-CONTROL_PREFIXES = (
-    "SquareButton",
-    "SquareTextField",
-    "SquareComboBox",
-    "SquareSpinBox",
-    "SquareCheckBox",
-    "SquareRadioButton",
-    "MenuBarItem",
-)
 
-FILLED_CONTROLS = (
-    "SquareButton",
-    "SquareTextField",
-    "SquareComboBox",
-    "SquareSpinBox",
-)
-
-CONTROL_HEIGHT = 36.0
 TOLERANCE = 0.6
-ADJACENT_GAP = 12.0
+CONTROL_HEIGHT = 36
+BODY_FONT = 14
+SETTINGS = ("runtime", "movie", "input", "audio", "video", "debug", "game-specific", "paths")
+POPUP_SCENES = {"main-menu": 1, "editor-menu": 1, "fast-forward-submenu": 2, "expanded-dropdown": 2}
+MAIN_ANCHORS = ("mainMenuBar", "editorMenuBar", "inputHeader", "inputTable", "mainStatusBar",
+                "gamePreviewAnchor", "sessionControls", "sessionToolbar", "sessionForms",
+                "gameForm", "movieForm", "generalForm")
+FILLS = ("SquareButton", "SquareTextField", "SquareComboBox", "SquareSpinBox")
+CONTROLS = (*FILLS, "SquareCheckBox", "SquareRadioButton")
+LAYOUT_TYPES = ("QQuickRowLayout", "QQuickGridLayout", "QQuickFlow", "QQuickRow")
+SIZES = ("480x480", "785x720", "786x720", "800x720", "1920x1080", "2560x1440")
 
 
-def norm_class(name):
-    for control in CONTROL_PREFIXES:
-        if name.startswith(control):
-            return control
-    return name
+def inherits(item, *types):
+    return any(base == name or base.startswith(name + "_")
+               for base in item["types"] for name in types)
 
 
-def is_control(name):
-    return any(name.startswith(control) for control in CONTROL_PREFIXES)
+def box(item):
+    return (item["x"], item["y"], item["x"] + item["w"], item["y"] + item["h"])
 
 
-def main(path):
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
+def contains(outer, inner, axes=(0, 1)):
+    return all(inner[axis] >= outer[axis] - TOLERANCE
+               and inner[axis + 2] <= outer[axis + 2] + TOLERANCE for axis in axes)
 
-    failures = []
-    items = [entry for entry in data["items"] if entry.get("visible", True)]
-    controls = [entry for entry in items if is_control(entry["class"])]
-    if not any(entry.get("text") == "开始" for entry in items):
-        failures.append("Simplified Chinese translation missing for the Start control")
 
-    for entry in controls:
-        if abs(entry["h"] - CONTROL_HEIGHT) > TOLERANCE:
-            failures.append(
-                f"height {entry['h']:.1f} != {CONTROL_HEIGHT:.0f}: "
-                f"{norm_class(entry['class'])} at ({entry['x']:.1f},{entry['y']:.1f})"
-            )
+def opaque_fill(item):
+    return (inherits(item, "QQuickRectangle") and item["opacity"] > 0
+            and item.get("color", "#00000000")[1:3] != "00")
 
-    for index, first in enumerate(controls):
-        for second in controls[index + 1:]:
-            vertical_overlap = min(first["y"] + first["h"], second["y"] + second["h"]) - max(first["y"], second["y"])
-            if vertical_overlap <= 0.5 * min(first["h"], second["h"]):
-                continue
-            gap = max(first["x"] - (second["x"] + second["w"]),
-                      second["x"] - (first["x"] + first["w"]))
-            if gap < -0.5 or gap > ADJACENT_GAP:
-                continue
-            if abs(first["y"] - second["y"]) > TOLERANCE or abs(
-                (first["y"] + first["h"]) - (second["y"] + second["h"])
-            ) > TOLERANCE:
-                failures.append(
-                    "adjacent row misaligned: "
-                    f"{norm_class(first['class'])} ({first['x']:.1f},{first['y']:.1f},"
-                    f"{first['w']:.1f}x{first['h']:.1f}) vs "
-                    f"{norm_class(second['class'])} ({second['x']:.1f},{second['y']:.1f},"
-                    f"{second['w']:.1f}x{second['h']:.1f})"
-                )
+def layout_box(item):
+    background = item.get("background")
+    return box(background) if inherits(item, "SquareTextField") and background else box(item)
 
-    window_width = data["width"]
-    window_height = data["height"]
 
-    game_views = [entry for entry in items if entry.get("objectName") == "gamePreviewAnchor"]
-    if len(game_views) != 1:
-        failures.append("expected one game preview anchor")
-    else:
-        view = game_views[0]
-        if not (0 <= view["x"] and view["x"] + view["w"] <= window_width + TOLERANCE
-                and 0 <= view["y"] and view["y"] + view["h"] < window_height):
-            failures.append(f"game preview overlaps surrounding controls or exceeds the window: {view}")
-        if window_width < 786 and (view["x"] > TOLERANCE or view["y"] <= 0):
-            failures.append("narrow window should stack the editor above a full-width preview")
-        if window_width >= 786 and (view["x"] <= 0 or view["y"] > TOLERANCE):
-            failures.append("wide window should place the preview next to the editor")
+def visible_box(item):
+    background = item.get("background")
+    visible = background.get("visibleRect") if inherits(item, "SquareTextField") and background else item["visibleRect"]
+    return box(visible)
 
-    for entry in controls:
-        if (
-            entry["x"] < -TOLERANCE
-            or entry["x"] + entry["w"] > window_width + TOLERANCE
-            or (not entry.get("inVerticalScroll")
-                and (entry["y"] < -TOLERANCE or entry["y"] + entry["h"] > window_height + TOLERANCE))
-        ):
-            failures.append(
-                f"control outside window: {norm_class(entry['class'])} at "
-                f"({entry['x']:.1f},{entry['y']:.1f},{entry['w']:.1f}x{entry['h']:.1f})"
-            )
 
-    rectangles = [entry for entry in items if entry["class"] == "QQuickRectangle"]
 
-    def alpha(color):
-        try:
-            return int(str(color)[1:3], 16)
-        except (ValueError, TypeError):
-            return 255
+def label(item):
+    return (f'{item.get("objectName", item["class"])} {item.get("text", "")!r} '
+            f'at ({item["x"]:.1f},{item["y"]:.1f}) {item["w"]:.1f}×{item["h"]:.1f}')
 
-    for control in controls:
-        kind = norm_class(control["class"])
-        if kind not in FILLED_CONTROLS:
+
+class Window:
+    def __init__(self, data):
+        self.data = data
+        self.items = data["items"]
+        self.bounds = (0, 0, data["width"], data["height"])
+        self.named = {item["objectName"]: item for item in self.items if "objectName" in item}
+        self.parents = {}
+        self.children = {}
+        for item in self.items:
+            parent = item["parent"]
+            self.parents[item["id"]] = self.items[parent] if parent >= 0 else None
+            self.children.setdefault(parent, []).append(item)
+
+    def ancestors(self, item):
+        while (item := self.parents[item["id"]]) is not None:
+            yield item
+
+    def beneath(self, item, root):
+        return item is root or any(ancestor is root for ancestor in self.ancestors(item))
+
+    def controls(self):
+        return [item for item in self.items if inherits(item, *CONTROLS, "QQuickMenuBarItem")]
+
+
+def check_window(window, fail):
+    table_views = {id(item) for name, item in window.named.items() if name in ("inputTable", "inputHeader")}
+    controls = window.controls()
+    for item in controls:
+        bounds = layout_box(item)
+        if abs(bounds[3] - bounds[1] - CONTROL_HEIGHT) > TOLERANCE:
+            fail(f"expected {CONTROL_HEIGHT}px control: {label(item)}")
+        if item.get("font", {}).get("pixelSize") != BODY_FONT:
+            fail(f"expected {BODY_FONT}px control font: {label(item)}")
+        if inherits(item, *FILLS):
+            background = item.get("background")
+            if background and (abs(background.get("radius", 0)) > TOLERANCE
+                               or background.get("borderWidth", 0) > TOLERANCE):
+                fail(f"square controls cannot use rounded or bordered backgrounds: {label(item)}")
+            if not background or not opaque_fill(background) or any(
+                    abs(a - b) > TOLERANCE for a, b in zip(box(background), bounds)):
+                fail(f"fill does not cover control: {label(item)}")
+
+    control_ids = {item["id"] for item in controls}
+    for item in window.items:
+        if not inherits(item, *LAYOUT_TYPES):
             continue
-        fills = [
-            rect for rect in rectangles
-            if alpha(rect.get("color")) > 0
-            and abs(rect["x"] - control["x"]) <= TOLERANCE
-            and abs(rect["y"] - control["y"]) <= TOLERANCE
-        ]
-        if not fills:
-            failures.append(
-                f"no fill block for {kind} at ({control['x']:.1f},{control['y']:.1f})"
-            )
+        siblings = [child for child in window.children.get(item["id"], []) if child["id"] in control_ids]
+        for a, b in combinations(siblings, 2):
+            left, top, right, bottom = layout_box(a)
+            bl, bt, br, bb = layout_box(b)
+            if min(bottom, bb) - max(top, bt) <= 0.5 * min(a["h"], b["h"]):
+                continue
+            gap = max(left - br, bl - right)
+            if -TOLERANCE <= gap <= 16 and max(abs(top - bt), abs(bottom - bb)) > TOLERANCE:
+                fail(f"adjacent controls are misaligned: {label(a)} and {label(b)}")
+
+        if (item["w"] <= 0 or item["h"] <= 0
+                or not inherits(item, *CONTROLS, "QQuickMenuBarItem", "QQuickMenuItem",
+                                "QQuickTabButton", "QQuickLabel", "QQuickAbstractButton",
+                                "QQuickTextField", "QQuickComboBox", "QQuickTextArea", "SectionLabel")):
             continue
-        if not any(
-            abs(rect["w"] - control["w"]) <= TOLERANCE
-            and abs(rect["h"] - control["h"]) <= TOLERANCE
-            for rect in fills
-        ):
-            sizes = ", ".join(f"{rect['w']:.0f}x{rect['h']:.0f}" for rect in fills)
-            failures.append(
-                f"fill block {sizes} does not cover {kind} "
-                f"{control['w']:.0f}x{control['h']:.0f} at "
-                f"({control['x']:.1f},{control['y']:.1f})"
-            )
+        ancestors = list(window.ancestors(item))
+        if any(id(parent) in table_views for parent in ancestors):
+            continue
+        item_box = layout_box(item)
+        clips = [parent for parent in ancestors if parent["clip"] or inherits(parent, "QQuickPopupItem")]
+        for clip in [*clips, None]:
+            bounds = window.bounds if clip is None else box(clip)
+            if not contains(bounds, item_box, (0,)):
+                left = max(0, bounds[0] - item_box[0])
+                right = max(0, item_box[2] - bounds[2])
+                boundary = "window" if clip is None else label(clip)
+                fail(f"horizontally clipped by {boundary} (left {left:.1f}px, right {right:.1f}px): {label(item)}")
+                break
 
-    for entry in items:
-        if entry["class"] == "QQuickFrame":
-            failures.append(f"frame container remains at ({entry['x']:.1f},{entry['y']:.1f})")
-        border = entry.get("borderWidth", 0)
-        radius = entry.get("radius", 0)
-        thin = min(entry["w"], entry["h"]) <= 20
-        large = max(entry["w"], entry["h"]) > 40 and not thin
-        if border > 0 and large:
-            failures.append(
-                f"border line {border:.1f}px on {entry['class']} "
-                f"({entry['w']:.0f}x{entry['h']:.0f}) at ({entry['x']:.1f},{entry['y']:.1f})"
-            )
-        if radius > 4 and large:
-            failures.append(
-                f"rounded corner r={radius:.1f} on {entry['class']} "
-                f"({entry['w']:.0f}x{entry['h']:.0f}) at ({entry['x']:.1f},{entry['y']:.1f})"
-            )
+        # After checking a scrollable item's content range, its viewport must itself be reachable.
+        for clip in [*clips, None]:
+            bounds = window.bounds if clip is None else box(clip)
+            if (clip and inherits(clip, "QQuickFlickable")
+                    and clip.get("contentHeight", 0) > clip["h"] + TOLERANCE):
+                extent = clip["contentHeight"]
+                top = item_box[1] - clip["y"] + clip["contentY"] - clip.get("originY", 0)
+                bottom = top + item_box[3] - item_box[1]
+                if top < -TOLERANCE or bottom > extent + TOLERANCE:
+                    fail(f"content extends beyond its vertical scroll range: {label(item)}")
+                item_box = bounds
+            elif not contains(bounds, item_box, (1,)):
+                fail(f"vertically clipped content: {label(item)}")
+                break
 
-    print(f"geometry: {len(items)} items, {len(controls)} controls, {len(failures)} failures")
-    for failure in failures[:40]:
+
+def check_main(window, fail):
+    missing = set(MAIN_ANCHORS) - window.named.keys()
+    if missing:
+        fail(f"missing main-window anchors: {', '.join(sorted(missing))}")
+        return
+    if not any(item.get("text") == "开始" for item in window.controls()):
+        fail("Simplified Chinese Start control is missing")
+    preview = window.named["gamePreviewAnchor"]
+    table = window.named["inputTable"]
+    if not contains(window.bounds, box(preview)):
+        fail(f"preview exceeds the window: {label(preview)}")
+    if window.data["width"] < 786:
+        if preview["x"] > TOLERANCE or preview["y"] < table["y"] + table["h"] - TOLERANCE:
+            fail("narrow preview must be stacked below the editor")
+    elif preview["x"] < table["x"] + table["w"] - TOLERANCE or preview["y"] > TOLERANCE:
+        fail("wide preview must be beside the editor at the top of the window")
+    if any("isBoolean" in item for item in window.items if window.beneath(item, table)):
+        fail("idle window contains input cell delegates")
+
+    if (window.data["width"], window.data["height"]) == (1920, 1080):
+        for name in MAIN_ANCHORS:
+            item = window.named[name]
+            if item["w"] <= 0 or item["h"] <= 0 or not contains(visible_box(item), layout_box(item)):
+                fail(f"default 1920×1080 view clips {name}: {label(item)}")
+        forms = [window.named[name] for name in ("gameForm", "movieForm", "generalForm")]
+        session = window.named["sessionControls"]
+        if not any(inherits(item, "QQuickFlickable") and window.beneath(item, session)
+                   and item.get("atYBeginning") is True for item in window.items):
+            fail("default 1920×1080 session viewport must start at its top")
+        if (window.named["sessionForms"].get("columns") != 3
+                or any(abs(form["y"] - forms[0]["y"]) > TOLERANCE for form in forms[1:])
+                or any(box(a)[2] > b["x"] + TOLERANCE for a, b in zip(forms, forms[1:]))):
+            fail("game, movie and general forms must be three separate columns at 1920×1080")
+        control_ids = {control["id"] for control in window.controls()}
+        for region in [window.named["sessionToolbar"], *forms]:
+            children = [item for item in window.items
+                        if (item["w"] > 0 and item["h"] > 0 and window.beneath(item, region)
+                            and (item["id"] in control_ids
+                                 or inherits(item, "QQuickLabel", "SectionLabel")))]
+            if not children:
+                fail(f"{label(region)} has no laid-out controls")
+            for child in children:
+                if not contains(visible_box(child), layout_box(child)):
+                    fail(f"default 1920×1080 view clips {label(child)}")
+
+
+def check_table(window, scene, fail):
+    table = window.named.get("inputTable")
+    header = window.named.get("inputHeader")
+    if not table or not header or not table["clip"] or not header["clip"]:
+        fail("input table and header must both have clipped viewports")
+        return None
+    if table.get("contentWidth", 0) <= table["w"] + TOLERANCE:
+        fail("fixture does not overflow the input table horizontally")
+    cells = [item for item in window.items if "isBoolean" in item and "value" in item
+             and item["column"] >= 2 and not item["plusColumn"] and window.beneath(item, table)
+             and item["visibleRect"]["w"] > 0 and item["visibleRect"]["h"] > 0]
+    headers = {item["column"]: item for item in window.items if "column" in item
+               and window.beneath(item, header)}
+    if headers.get(1, {}).get("text") != "帧":
+        fail("runtime frame header is not translated to Simplified Chinese")
+    if headers.get(2, {}).get("text") != "Custom Jump":
+        fail("runtime input header did not preserve the user's custom name")
+    if scene != "input-table-after" and not any(cell["isBoolean"] and cell["value"] == 1 for cell in cells):
+        fail("no active boolean fixture cell is visible")
+    if scene != "input-table-after" and not any(not cell["isBoolean"] and cell["value"] < 0 for cell in cells):
+        fail("no signed analog fixture cell is visible")
+    rendered = set()
+    for cell in cells:
+        column = cell["column"]
+        if (column not in headers
+                or abs((cell["x"] + cell["w"] / 2) - (headers[column]["x"] + headers[column]["w"] / 2)) > TOLERANCE):
+            fail(f"input cell does not align with header column {column}: {label(cell)}")
+        if abs(cell["h"] - 26) > TOLERANCE or abs(cell["w"] - (46 if cell["isBoolean"] else 64)) > TOLERANCE:
+            fail(f"unexpected input cell dimensions: {label(cell)}")
+        if contains(box(cell["visibleRect"]), box(cell)):
+            value = ("●" if cell["value"] else "") if cell["isBoolean"] else str(cell["value"])
+            if value:
+                text = next((child for child in window.children[cell["id"]]
+                             if child.get("text") == value and child["visibleRect"]["w"] > 0), None)
+                if text is None or text.get("font", {}).get("pixelSize") != BODY_FONT:
+                    fail(f"missing {BODY_FONT}px input cell text {value!r}: {label(cell)}")
+                else:
+                    rendered.add("boolean" if cell["isBoolean"] else "analog")
+        if cell.get("borderWidth", 0) or any(
+                opaque_fill(child) and min(child["w"], child["h"]) <= 1 + TOLERANCE
+                for child in window.children.get(cell["id"], [])):
+            fail(f"1px grid overlay remains in input cell: {label(cell)}")
+    if scene == "input-table-after":
+        if not rendered:
+            fail("end of the table does not show rendered input data")
+    elif rendered != {"boolean", "analog"}:
+        fail("fixture Boolean and analog values were not both rendered inside the viewport")
+    for row in {item["row"] for item in cells}:
+        row_cells = sorted((cell for cell in cells if cell["row"] == row), key=lambda item: item["column"])
+        for a, b in zip(row_cells, row_cells[1:]):
+            if a["column"] + 1 == b["column"] and abs(box(a)[2] - b["x"]) > TOLERANCE:
+                fail(f"gap or overlap between adjacent input columns {a['column']}/{b['column']}")
+    ends = scene == "input-table-after"
+    if table.get("atXEnd") is not ends:
+        fail("horizontal table position disagrees with the scene")
+    if ends and not any(item.get("text") == "+" and item["visibleRect"]["w"] > 0 for item in headers.values()):
+        fail("end of the table does not show its add-column header")
+    return table.get("contentX")
+
+
+def check(path, size=None):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    inventory = json.loads(Path(__file__).with_name("native_ui_inventory.json").read_text(encoding="utf-8"))
+    surfaces = {item["id"] for item in inventory["surfaces"]}
+    extra = {"lower-controls", "input-table-before", "input-table-after", *POPUP_SCENES}
+    failures = list(data["errors"])
+    scenes = {item["scene"]: item for item in data["scenes"]}
+    missing = (surfaces | extra) - scenes.keys()
+    if missing:
+        failures.append(f"missing scenes: {', '.join(sorted(missing))}")
+    if size and tuple(map(int, size.split("x"))) != (data["width"], data["height"]):
+        failures.append(f"requested {size}; got {data['width']}x{data['height']}")
+    if len(scenes) != len(data["scenes"]):
+        failures.append("duplicate scene names")
+    table_positions = {}
+    titles = {}
+    for scene, snapshot in scenes.items():
+        def fail(message):
+            failures.append(f"{scene}: {message}")
+
+        windows = [Window(window) for window in snapshot["windows"]]
+        mains = [window for window in windows if window.data["main"]]
+        if len(mains) != 1:
+            fail("expected one visible main window")
+            continue
+        main = mains[0]
+        if scene == "main-window":
+            check_main(main, fail)
+        if scene == "lower-controls" and snapshot["evidence"] != {"checkboxToggled": True, "atBottom": True}:
+            fail("lower controls were not reached and toggled by the event driver")
+        if scene == "input-editor" and snapshot["evidence"].get("focused") is not True:
+            fail("input-editor action did not focus the table")
+        if scene == "expanded-dropdown" and snapshot["evidence"].get("options", 0) < 2:
+            fail("expanded dropdown did not show its option model")
+        if scene.startswith("input-table-"):
+            table_positions[scene] = check_table(main, scene, fail)
+        page = scene.removeprefix("settings-")
+        if scene.startswith("settings-") and snapshot["evidence"].get("settingsTab") != SETTINGS.index(page):
+            fail("requested settings tab is not visible and ready")
+
+        expected_dialog = scene in surfaces - {"main-window", "input-editor"}
+        popups = snapshot["popups"]
+        if len(popups) != POPUP_SCENES.get(scene, int(expected_dialog)):
+            fail("unexpected count of opened popups")
+        expected_names = {"main-menu": ["toolsMenu"], "fast-forward-submenu": ["toolsMenu", "fastForwardMenu"]}
+        if scene in expected_names and [popup["popupName"] for popup in popups] != expected_names[scene]:
+            fail("opened popup does not match the requested menu")
+        window_ids = {window.data["id"] for window in windows}
+        for index, popup in enumerate(popups):
+            if popup["window"] not in window_ids:
+                fail(f"popup {index + 1} has no visible owning window")
+            if popup["dialog"]:
+                if popup["w"] > main.bounds[2] - 24 + TOLERANCE or popup["h"] > main.bounds[3] - 24 + TOLERANCE:
+                    fail(f"dialog exceeds its host minus 24px: {label(popup)}")
+                if expected_dialog:
+                    titles[scene] = popup["title"]
+            if not contains(box(popup["visibleRect"]), box(popup)):
+                fail(f"popup {index + 1} is clipped: {label(popup)}")
+        if expected_dialog and not any(popup["dialog"] and popup["title"] for popup in popups):
+            fail("the surface did not open a titled dialog")
+        for window in windows:
+            check_window(window, fail)
+    before, after = (table_positions.get(f"input-table-{stage}") for stage in ("before", "after"))
+    if before is not None and after is not None and after <= before + TOLERANCE:
+        failures.append("input table did not scroll horizontally")
+    dialog_titles = [title for scene, title in titles.items() if not scene.startswith("settings-")]
+    if len(set(dialog_titles)) != len(dialog_titles):
+        failures.append("different surface actions opened dialogs with the same title")
+    length = len(failures)
+    print(f"geometry {data['width']}x{data['height']}: {len(scenes)} scenes, {length} failures")
+    for failure in dict.fromkeys(failures):
         print("  FAIL", failure)
-    if len(failures) > 40:
-        print(f"  ... {len(failures) - 40} more")
-    return 1 if failures else 0
+    return not failures
+
+
+def fixture_result(request, game):
+    # Native SingleInput keyboard (X11 keysyms), and four controllers' six axes.
+    keys = [dict(type=0, which=ord(key), description=key.upper(), defaultDescription=key.upper())
+            for key in "abcdefghijklmnopqrstuvwxyz"]
+    keys[0].update(description="Custom Jump", defaultDescription="A")
+    axes = [dict(type=16 + 2 * pad, which=index, description=f"Joy{pad + 1} {axis}")
+            for pad in range(4) for index, axis in enumerate(("LX", "LY", "RX", "RY", "LT", "RT"))]
+    columns = [column for pair in zip(keys, axes) for column in pair] + keys[len(axes):]
+    frames = 48
+    command = request["cmd"]
+    if command == "inputs.range":
+        start = request["start"]
+        end = min(start + request["count"], frames)
+        rows = [[row, -1, *(int((row + index // 2) % 7 != 3) if column["type"] == 0
+                             else (-1234 - row * 3 - index // 2 if column["which"] < 4
+                                   else 1234 + row * 3 + index // 2)
+                             for index, column in enumerate(columns))] for row in range(start, end)]
+        return {"rows": rows}
+    if command == "editor.events.get":
+        return {"frame": request["frame"], "events": [], "choices": {"0": keys}}
+    choices = [dict(label=key["description"], binding=key["description"],
+                    bindingParts=[key["description"]]) for key in keys]
+    thresholds = [-1] * 10
+    preferences = dict.fromkeys(("preventSavefiles", "virtualSteam", "warpMouse", "preventMouseWarp",
+                                 "audioMute", "audioDisabled", "osd", "osdEncode", "openglSoft",
+                                 "uncontrolledTime", "nativeEvents", "mainFirstThread", "nativeFileIO",
+                                 "nativeInternet", "sigintUponLaunch", "loggingMainThread", "loggingTODO"), False)
+    preferences.update(dict.fromkeys(("locale", "savestateSettings", "waitTimeout", "sleepHandling",
+                                     "asyncEvents", "screenWidth", "screenHeight", "openglQuality",
+                                     "loggingStatus", "loggingLevel", "gameSpecificTiming", "gameSpecificSync"), 0))
+    preferences.update(cpuCores=1, timeTracking=thresholds, mouseSupport=True, controllers=4,
+                       audioFrequency=48000, audioBitdepth=16, audioChannels=2, audioGain=1,
+                       openalSoft=True, loggingCategories=[1] * 26, straceEvents="")
+    return {
+        "state": {"status": 0, "frame": 0, "gamePath": game, "movieFrames": frames,
+                  "movieLoaded": True, "forceSoftwareRendering": False, "muteAudio": False},
+        "inputs.meta": {"frameCount": frames, "columns": columns},
+        "inputs.available": {"inputs": columns},
+        "inputs.mapping.get": {"groups": [[{"label": "Pause", "binding": "Pause", "bindingParts": ["Pause"]}],
+                                         choices, [], [], [], []]},
+        "markers.list": {"markers": []},
+        "movie.annotations.get": {"text": "Geometry fixture"},
+        "movie.settings.get": {"author": "Geometry fixture", "mouseSupport": True, "controllers": 4,
+                               "framerateNum": 60, "framerateDen": 1, "autoRestart": False,
+                               "elapsedSec": 0, "elapsedNsec": 0, "realSec": 0, "realNsec": 0,
+                               "timeTracking": thresholds},
+        "editor.changeLog.get": {"actions": [], "index": 0},
+        "controller.inputs.getAll": {"controllers": [{"buttons": 0, "axes": [0] * 6, "editable": False}
+                                                     for _ in range(4)]},
+        "controller.inputs.setVisible": {},
+        "executable.options.get": {"workingDirectory": str(Path(game).parent), "libraryPath": "",
+                                   "useProton": False, "protonPath": "", "environment": []},
+        "settings.runtime.get": preferences,
+        "settings.movie.get": {"onMovieEnd": 0, "autosave": False, "autosaveDelaySec": 0,
+                               "autosaveFrames": 0, "autosaveCount": 0},
+        "settings.paths.get": dict.fromkeys(("data", "movieBackup", "savestate"), ""),
+        "encode.config.get": {"videoCodec": 0, "audioCodec": 0, "videoBitrate": 2000,
+                              "audioBitrate": 128, "framerateNum": 60, "framerateDen": 1,
+                              "width": 1280, "height": 720, "videoFilter": 0},
+        "tools.ramWatch.list": {"rows": []},
+        "editor.setVisible": {},
+    }[command]
+
+
+def serve_fixture(server, game):
+    connection, _ = server.accept()
+    with connection, connection.makefile("rwb") as stream:
+        try:
+            for line in stream:
+                request = json.loads(line)
+                response = {"id": request["id"]}
+                try:
+                    response.update(ok=True, result=fixture_result(request, game))
+                except KeyError:
+                    response.update(ok=False, error=f"geometry fixture does not implement {request['cmd']}")
+                try:
+                    stream.write(json.dumps(response).encode() + b"\n")
+                    stream.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+        except ConnectionResetError:
+            return
+
+
+def run(binary, directory):
+    directory = directory.resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    game = str(Path(shutil.which("true")).resolve())
+    okay = True
+    selected_sizes = os.environ.get("TASUI_GEOMETRY_TEST_SIZES")
+    for size in selected_sizes.split(",") if selected_sizes else SIZES:
+        width, height = size.split("x")
+        snapshot = directory / f"geometry-{size}.json"
+        peer = directory / f"{size}.sock"
+        config = directory / f"xdg-{size}"
+        config.mkdir(exist_ok=True)
+        snapshot.unlink(missing_ok=True)
+        peer.unlink(missing_ok=True)
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("TASUI_")}
+        environment.update(QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="",
+                           QT_QUICK_BACKEND="software", XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(config))
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+            server.bind(str(peer))
+            server.listen()
+            thread = Thread(target=serve_fixture, args=(server, game), daemon=True)
+            thread.start()
+            try:
+                result = subprocess.run([binary, width, height, str(snapshot), str(peer), game],
+                                        env=environment, timeout=180, check=False)
+            except subprocess.TimeoutExpired:
+                print(f"geometry {size}: window did not finish its scenes in 180 seconds", file=sys.stderr)
+                okay = False
+                continue
+            thread.join(timeout=1)
+        if snapshot.is_file():
+            okay = check(snapshot, size) and okay
+        else:
+            print(f"geometry {size}: no snapshot produced", file=sys.stderr)
+            okay = False
+        okay = result.returncode == 0 and okay
+    return okay
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path, nargs="?")
+    parser.add_argument("--run", nargs=2, metavar=("BINARY", "ARTIFACT_DIR"))
+    args = parser.parse_args()
+    if args.run and not args.snapshot:
+        sys.exit(not run(args.run[0], Path(args.run[1])))
+    if args.snapshot and not args.run:
+        sys.exit(not check(args.snapshot))
+    parser.error("provide either a snapshot or --run BINARY ARTIFACT_DIR")

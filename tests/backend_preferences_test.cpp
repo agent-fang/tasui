@@ -1,6 +1,6 @@
 #include "../src/backend.h"
 
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QDir>
 #include <QFile>
@@ -15,11 +15,11 @@
 
 #include <functional>
 
-static bool waitUntil(const std::function<bool()> &predicate)
+static bool waitUntil(const std::function<bool()> &predicate, int timeoutMs = 5000)
 {
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 5000) {
+    while (timer.elapsed() < timeoutMs) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         if (predicate())
             return true;
@@ -30,14 +30,118 @@ static bool waitUntil(const std::function<bool()> &predicate)
 
 #include <cstdio>
 
+static int launchPeer(const QString &path)
+{
+    QLocalServer server;
+    if (!server.listen(path))
+        return 1;
+    QObject::connect(&server, &QLocalServer::newConnection, &server, [&] {
+        auto *peer = server.nextPendingConnection();
+        QObject::connect(peer, &QLocalSocket::readyRead, peer,
+                         [peer, ready = false, status = 0, window = 0]() mutable {
+            while (peer->canReadLine()) {
+                const auto request = QJsonDocument::fromJson(peer->readLine()).object();
+                const auto command = request.value("cmd").toString();
+                QJsonObject reply{{"id", request.value("id")}, {"ok", true}};
+                if (command == "session.prepare") {
+                    ready = false;
+                } else if (command == "movie.initial" && request.value("fpsNum").toInt() == 0) {
+                    reply["ok"] = false;
+                    reply["error"] = "fixture rejected initial frame rate";
+                } else if (command == "control.pause") {
+                    ready = request.value("paused").toBool();
+                } else if (command == "control.start") {
+                    status = 2;
+                    window = 42;
+                    reply["result"] = QJsonObject{{"started", ready}};
+                } else if (command == "control.stop") {
+                    status = 3;
+                } else if (command == "control.forceStop") {
+                    status = 0;
+                } else if (command == "state") {
+                    reply["result"] = QJsonObject{{"status", status}, {"gameWindowId", window}};
+                    if (status == 0)
+                        window = 0;
+                } else if (command == "session.shutdown") {
+                    QCoreApplication::quit();
+                }
+                peer->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                peer->flush();
+            }
+        });
+    });
+    return QCoreApplication::exec();
+}
+
+static bool checkLaunchSettings(const QString &runtime, const QString &game)
+{
+    const auto directory = runtime + "/hypr/test";
+    if (!QDir().mkpath(directory))
+        return false;
+    QLocalServer preview;
+    if (!preview.listen(directory + "/.socket.sock"))
+        return false;
+    QObject::connect(&preview, &QLocalServer::newConnection, &preview, [&] {
+        auto *peer = preview.nextPendingConnection();
+        QObject::connect(peer, &QLocalSocket::readyRead, peer, [peer] {
+            const bool version = peer->readAll() == "/tasui-preview version";
+            peer->write(version ? "2" : "error");
+            peer->disconnectFromServer();
+        });
+    });
+    qputenv("HYPRLAND_INSTANCE_SIGNATURE", "test");
+    qputenv("TASUI_BACKEND", QCoreApplication::applicationFilePath().toUtf8());
+    Backend backend;
+    backend.startSession({{"game", game}, {"fpsNum", 0}, {"movieEnabled", false}});
+    if (!waitUntil([&] { return !backend.sessionStarting() && backend.error().contains("movie.initial"); }))
+        return false;
+    bool refreshed = false;
+    QObject::connect(&backend, &Backend::stateChanged, &backend, [&] { refreshed = true; });
+    if (!waitUntil([&] { return refreshed; }) || backend.state().value("status").toInt() != 0)
+        return false;
+    backend.startSession({{"game", game}, {"fpsNum", 60}, {"movieEnabled", false}});
+    if (!waitUntil([&] { return !backend.sessionStarting() && backend.state().value("status").toInt() == 2; }))
+        return false;
+
+    backend.stopGame();
+    backend.forceStopGame();
+    if (!backend.gameStopping() || !waitUntil([&] { return backend.state().value("status").toInt() == 3; })
+        || !backend.gameStopping() || backend.stopTimedOut())
+        return false;
+    if (!waitUntil([&] { return backend.stopTimedOut(); }, 7000))
+        return false;
+    if (backend.state().value("status").toInt() != 3)
+        return false;
+    backend.forceStopGame();
+    if (!waitUntil([&] { return backend.state().value("status").toInt() == 0; })
+        || backend.state().value("gameWindowId").toInt() != 42 || !backend.gameStopping())
+        return false;
+    return waitUntil([&] { return !backend.gameStopping() && backend.state().value("gameWindowId").toInt() == 0; });
+}
+
 int main(int argc, char *argv[])
 {
+    if (argc == 4 && QByteArray(argv[1]) == "--ipc") {
+        QCoreApplication app(argc, argv);
+        return launchPeer(QString::fromLocal8Bit(argv[2]));
+    }
     QTemporaryDir temporary;
     if (!temporary.isValid())
         return 1;
 
     qputenv("XDG_CONFIG_HOME", (temporary.path() + QStringLiteral("/config")).toUtf8());
-    QCoreApplication app(argc, argv);
+    const bool launchCheck = argc == 2 && QByteArray(argv[1]) == "--check-launch";
+    const auto display = qEnvironmentVariable("WAYLAND_DISPLAY");
+    if (launchCheck && !display.startsWith('/'))
+        qputenv("WAYLAND_DISPLAY", (qEnvironmentVariable("XDG_RUNTIME_DIR") + '/' + display).toUtf8());
+    qputenv("XDG_RUNTIME_DIR", temporary.path().toUtf8());
+    QGuiApplication app(argc, argv);
+    if (launchCheck) {
+        if (checkLaunchSettings(temporary.path(), QCoreApplication::applicationFilePath()))
+            return 0;
+        std::fprintf(stderr, "required launch setting failure or corrected launch was not observed\n");
+        return 1;
+    }
 
     QStringList expectedGames;
     const QString gameDirectory = temporary.path() + QStringLiteral("/games");
@@ -173,10 +277,14 @@ int main(int argc, char *argv[])
                         controllerSetSeen = true;
                     } else if (command == QStringLiteral("editor.changeLog.get")) {
                         changeLogGetSeen = true;
+                        const auto action = [](const QString &source, QJsonArray args = {}) {
+                            return QJsonObject{{QStringLiteral("source"), source}, {QStringLiteral("args"), args}};
+                        };
                         response.insert(QStringLiteral("result"), QJsonObject{
-                            {QStringLiteral("actions"),
-                             QJsonArray{QStringLiteral("--- start ---"), QStringLiteral("edit A"),
-                                        QStringLiteral("edit B")}},
+                            {QStringLiteral("actions"), QJsonArray{
+                                action(QStringLiteral("--- start ---")),
+                                action(QStringLiteral("Edit frame %1"), {QStringLiteral("4")}),
+                                action(QStringLiteral("Edit frames %1 - %2"), {QStringLiteral("4"), QStringLiteral("7")})}},
                             {QStringLiteral("index"), changeLogIndex},
                         });
                     } else if (command == QStringLiteral("editor.changeLog.goto")) {
@@ -222,7 +330,8 @@ int main(int argc, char *argv[])
         }
         backend.loadChangeLog();
         if (!waitUntil([&] {
-                return changeLogGetSeen && backend.changeLogEntries().size() == 3
+                return changeLogGetSeen && backend.changeLogEntries() == QVariantList{
+                           QStringLiteral("--- start ---"), QStringLiteral("Edit frame 4"), QStringLiteral("Edit frames 4 - 7")}
                     && backend.changeLogIndex() == 1;
             })) {
             std::fprintf(stderr, "change log did not load from the backend\n");

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 
 ComboBox {
+    Material.roundedScale: Material.NotRounded
     id: control
     implicitWidth: 140
     implicitHeight: theme.controlHeight

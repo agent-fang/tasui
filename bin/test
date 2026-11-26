@@ -2,23 +2,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-python3 tests/ui_inventory_check.py
+python3 tests/ui_inventory_check.py --libtas-source "${LIBTAS_SOURCE:?Set LIBTAS_SOURCE to the pinned libTAS checkout}"
 python3 tests/translation_catalog_check.py
 ./bin/build
 
 status=0
-for size in 480x480 800x720 1920x1080 2560x1440; do
-    width=${size%x*}
-    height=${size#*x}
-    dump="/tmp/tasui-geometry-${size}.json"
-    TASUI_WIDTH="$width" TASUI_HEIGHT="$height" TASUI_GEOMETRY="$dump" \
-        QT_QPA_PLATFORMTHEME= QT_QPA_PLATFORM=offscreen ./build/tasui
-    echo "== $size"
-    python3 tests/geometry_check.py "$dump" || status=1
-done
-
+geometry_dir="${TASUI_TEST_GEOMETRY_DIR:-}"
 test_build="$(mktemp -d)"
 trap 'rm -rf "$test_build"' EXIT
+geometry_dir="${geometry_dir:-$test_build/geometry}"
+geometry_build="$test_build/runner"
+mkdir "$geometry_build"
+qmake6 "$PWD/tests/geometry_runner.pro" -o "$geometry_build/Makefile"
+make -j"$(nproc)" -C "$geometry_build"
+python3 tests/geometry_check.py --run "$geometry_build/tasui_geometry_runner" "$geometry_dir" || status=1
 qmake6 "$PWD/tests/backend_preferences_test.pro" -o "$test_build/Makefile"
 make -j"$(nproc)" -C "$test_build"
 QT_QPA_PLATFORM=offscreen "$test_build/backend_preferences_test"

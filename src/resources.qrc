@@ -17,6 +17,8 @@
         <file>SquareTextField.qml</file>
         <file>SquareCheckBox.qml</file>
         <file>SquareRadioButton.qml</file>
+        <file>FlatGroupBox.qml</file>
+        <file>SquareTextArea.qml</file>
         <file>SectionLabel.qml</file>
         <file alias="translations/tasui_zh_CN.ts">../translations/tasui_zh_CN.ts</file>
     </qresource>

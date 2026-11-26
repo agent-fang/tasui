@@ -1,5 +1,7 @@
 #include "inputmodel.h"
 
+#include <QCoreApplication>
+
 InputModel::InputModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
@@ -45,9 +47,9 @@ QVariant InputModel::headerData(int section, Qt::Orientation orientation, int ro
     if (section == 0)
         return QString();
     if (section == 1)
-        return QStringLiteral("Frame");
+        return tr("Frame");
     if (section - 2 < m_columns.size())
-        return m_columns.at(section - 2).name;
+        return m_columns.at(section - 2).displayName;
     return QStringLiteral("+");
 }
 
@@ -96,6 +98,10 @@ void InputModel::applyMeta(int frameCount, const QVariantList &columns)
         const QVariantMap map = entry.toMap();
         Column column;
         column.name = map.value("description").toString();
+        const QString defaultName = map.value("defaultDescription").toString();
+        column.displayName = !defaultName.isEmpty() && column.name == defaultName
+            ? QCoreApplication::translate("tasui", defaultName.toUtf8().constData())
+            : column.name;
         column.type = map.value("type").toInt();
         column.which = map.value("which").toInt();
         column.locked = map.value("locked").toBool();
@@ -149,6 +155,16 @@ int InputModel::columnType(int column) const
     return m_columns.at(column - 2).type;
 }
 
+int InputModel::columnWhich(int column) const
+{
+    return column >= 2 && column - 2 < m_columns.size() ? m_columns.at(column - 2).which : -1;
+}
+
+QString InputModel::columnName(int column) const
+{
+    return column >= 2 && column - 2 < m_columns.size() ? m_columns.at(column - 2).name : QString();
+}
+
 bool InputModel::columnLocked(int column) const
 {
     if (column < 2 || column - 2 >= m_columns.size())
@@ -185,16 +201,6 @@ void InputModel::setColumnFlag(int column, const QString &flag, bool on)
         return;
     const QModelIndex idx = index(0, column);
     emit dataChanged(idx, idx);
-}
-
-QVariantList InputModel::rowValues(int row) const
-{
-    QVariantList values;
-    if (row < 0 || row >= m_rows.size())
-        return values;
-    for (int column = 2; column < m_columns.size() + 2; column++)
-        values.append(m_rows.at(row).value(column));
-    return values;
 }
 
 int InputModel::valueAt(int frame, int column) const

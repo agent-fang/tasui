@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Fail with an actionable list when pinned native UI inventory lacks QML coverage."""
 
+import argparse
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +28,29 @@ def report_missing(label, missing):
         print(f"  - {item}")
 
 
+def patched_ipc_source(source, expected_revision):
+    revision = subprocess.check_output(
+        ["git", "-C", source, "rev-parse", "HEAD"], text=True, stderr=subprocess.PIPE
+    ).strip()
+    if revision != expected_revision:
+        raise ValueError(f"expected libTAS revision {expected_revision}, found {revision}")
+    with tempfile.TemporaryDirectory(prefix="tasui-inventory-") as work:
+        archive = Path(work) / "source.tar"
+        subprocess.run(["git", "-C", source, "archive", "--output", archive, revision], check=True)
+        subprocess.run(["tar", "-xf", archive, "-C", work], check=True)
+        with (ROOT / "patches/libTAS-typed-ui-ipc.patch").open("rb") as patch:
+            subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-d", work],
+                           stdin=patch, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, check=True)
+        program = Path(work) / "src/program"
+        return "\n".join((program / name).read_text(encoding="utf-8")
+                         for name in ("IpcServer.cpp", "IpcEditor.cpp"))
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--libtas-source", type=Path, required=True)
+    args = parser.parse_args()
     inventory = json.loads(INVENTORY.read_text(encoding="utf-8"))
     missing_surfaces = []
     missing_strings = []
@@ -36,9 +61,13 @@ def main():
         for suffix in ("*.qml", "*.cpp", "*.h")
         for path in (ROOT / "src").rglob(suffix)
     )
-    ipc_source = Path(inventory["baseline"]["ipc_source"])
-    if ipc_source.is_file():
-        source_text += "\n" + ipc_source.read_text(encoding="utf-8")
+    try:
+        source_text += "\n" + patched_ipc_source(args.libtas_source, inventory["baseline"]["revision"])
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        detail = getattr(error, "stderr", None) or getattr(error, "output", None) or str(error)
+        print(f"Cannot inspect pinned libTAS IPC source at {args.libtas_source}: {detail.strip()}",
+              file=sys.stderr)
+        return 1
     qml_text = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (ROOT / "src").rglob("*.qml")

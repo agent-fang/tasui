@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "../.."
 
 Item {
     id: root
@@ -40,6 +42,7 @@ Item {
 
 
     Dialog {
+        Material.roundedScale: Material.NotRounded
         id: dialog
         modal: true
         title: qsTr("Movie Settings")
@@ -72,49 +75,49 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                GroupBox {
+                FlatGroupBox {
                     title: qsTr("Metadata")
                     Layout.fillWidth: true
                     GridLayout {
                         anchors.left: parent.left; anchors.right: parent.right; columns: 2
                         Label { text: qsTr("Author:") }
-                        TextField { id: authorField; Layout.fillWidth: true; selectByMouse: true }
+                        SquareTextField { id: authorField; Layout.fillWidth: true; selectByMouse: true }
                     }
                 }
-                GroupBox {
+                FlatGroupBox {
                     title: qsTr("Inputs")
                     Layout.fillWidth: true
                     GridLayout {
                         anchors.left: parent.left; anchors.right: parent.right; columns: 2
                         Label { text: qsTr("Mouse support:") }
-                        ComboBox { id: mouseSupport; Layout.fillWidth: true; model: [qsTr("No"), qsTr("Yes")] }
+                        SquareComboBox { Material.roundedScale: Material.NotRounded; id: mouseSupport; Layout.fillWidth: true; model: [qsTr("No"), qsTr("Yes")] }
                         Label { text: qsTr("Joystick support:") }
-                        ComboBox { id: joystickSupport; Layout.fillWidth: true; model: [qsTr("No"), qsTr("1"), qsTr("2"), qsTr("3"), qsTr("4")] }
+                        SquareComboBox { Material.roundedScale: Material.NotRounded; id: joystickSupport; Layout.fillWidth: true; model: [qsTr("No"), qsTr("1"), qsTr("2"), qsTr("3"), qsTr("4")] }
                     }
                 }
-                GroupBox {
+                FlatGroupBox {
                     title: qsTr("Time")
                     Layout.fillWidth: true
                     GridLayout {
                         anchors.left: parent.left; anchors.right: parent.right; columns: 2
                         Label { text: qsTr("Framerate numerator:") }
-                        SpinBox { id: framerateNum; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: framerateNum; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("Framerate denominator:") }
-                        SpinBox { id: framerateDen; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: framerateDen; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("Auto-restart:") }
-                        ComboBox { id: autoRestart; Layout.fillWidth: true; model: [qsTr("No"), qsTr("Yes")] }
+                        SquareComboBox { Material.roundedScale: Material.NotRounded; id: autoRestart; Layout.fillWidth: true; model: [qsTr("No"), qsTr("Yes")] }
                         Label { text: qsTr("Initial elapsed time seconds:") }
-                        SpinBox { id: elapsedSec; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: elapsedSec; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("Initial elapsed time nanoseconds:") }
-                        SpinBox { id: elapsedNsec; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: elapsedNsec; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("Initial system time seconds:") }
-                        SpinBox { id: systemSec; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: systemSec; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("Initial system time nanoseconds:") }
-                        SpinBox { id: systemNsec; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: systemNsec; to: 1000000000; Layout.fillWidth: true }
                     }
                 }
             }
-            GroupBox {
+            FlatGroupBox {
                 title: qsTr("Time tracking")
                 Layout.alignment: Qt.AlignTop
                 Layout.fillWidth: true
@@ -128,25 +131,25 @@ Item {
                         columns: 2
                         Layout.fillWidth: true
                         Label { text: qsTr("time:") }
-                        SpinBox { id: timeTime; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeTime; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("gettimeofday:") }
-                        SpinBox { id: timeGettimeofday; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeGettimeofday; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("clock:") }
-                        SpinBox { id: timeClock; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeClock; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("clock_gettime_real:") }
-                        SpinBox { id: timeClockReal; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeClockReal; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("clock_gettime_monotonic:") }
-                        SpinBox { id: timeClockMonotonic; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeClockMonotonic; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("sdl_getticks:") }
-                        SpinBox { id: timeSdlGetTicks; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeSdlGetTicks; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("sdl_getperformancecounter:") }
-                        SpinBox { id: timeSdlGetPerformance; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeSdlGetPerformance; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("GetTickCount:") }
-                        SpinBox { id: timeGetTickCount; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeGetTickCount; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("GetTickCount64:") }
-                        SpinBox { id: timeGetTickCount64; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeGetTickCount64; from: -1; to: 1000000000; Layout.fillWidth: true }
                         Label { text: qsTr("QueryPerformanceCounter:") }
-                        SpinBox { id: timeQueryPerformanceCounter; from: -1; to: 1000000000; Layout.fillWidth: true }
+                        SquareSpinBox { id: timeQueryPerformanceCounter; from: -1; to: 1000000000; Layout.fillWidth: true }
                     }
                 }
             }

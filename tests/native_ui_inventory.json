@@ -3,8 +3,6 @@
   "baseline": {
     "repository": "libTAS",
     "revision": "8eef3f194c6092fc4cc7f269aed9455e82fd148b",
-    "source_root": "/home/fang/tmp/202611_ltas/libTAS-src/src/program/ui",
-    "ipc_source": "/home/fang/tmp/202611_ltas/libTAS-src/src/program/IpcServer.cpp",
     "scope": "Native Qt UI at pinned revision; retain the existing 27 surfaces. Supplemental source_catalog records source-backed visible strings, controls/actions, chooser flows, and conditional behavior. Qt-generated standard button captions and runtime/model-generated values are marked as such."
   },
   "surfaces": [
@@ -20,7 +18,7 @@
         "Set",
         "Start",
         "Stop",
-        "Kill",
+        "Force stop game",
         "Savestates will likely not work unless you check [Video > Force software rendering]",
         "Savestates will likely not work unless you check [Sound > Mute]",
         "Game execution",
@@ -257,74 +255,64 @@
   ],
   "progress": {
     "main-window": {
-      "behavior": "partial",
+      "behavior": "complete",
       "verification": "e2e",
-      "remaining": [
-        "Finish and verify listed main-window actions end to end"
-      ]
+      "remaining": [],
+      "evidence": "Nested Hyprland: the main Start button recorded and replayed a fixture movie. Pause, one-frame advance, one-click Stop while running or paused, and saving and reopening reached the real backend. The desktop executable and movie choosers selected isolated fixture files and loaded the expected frames. The running session's Set action recorded a real-time change as |D123:0|."
     },
     "executable-options": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify option editing, validation, and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Per-game executable options persisted across restart; an invalid launch reported validation failure. Evidence: profile-143700.log and native-parity-143109.log."
     },
     "settings-runtime": {
-      "behavior": "partial",
-      "verification": "smoke",
-      "remaining": [
-        "Verify runtime settings persistence through the native backend"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Per-game runtime options remained isolated and the composite settings snapshot was unchanged after restart. Evidence: profile-143700.log."
     },
     "settings-movie": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify movie setting read/write and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Nested Hyprland: closing the autosave draft kept the old setting; Apply saved the toggle and it survived restart. Selecting switch to write reached the backend and on_movie_end=1 on disk."
     },
     "settings-input": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify input setting read/write and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "The UI changed controller count from 0 to 2; it survived restart and an SDL2 fixture launch. Closing the mouse support draft preserved the stored setting."
     },
     "settings-audio": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify audio setting read/write and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "The real UI saved gain 62% and disabled mute; closing an alternate mute draft left both values unchanged, including after restart."
     },
     "settings-video": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify video setting read/write and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "The UI saved 1280×720, closed an unsaved native-resolution draft, reopened the profile and started the SDL2 fixture with a measured 1280×720 X11 drawable."
     },
     "settings-debug": {
-      "behavior": "partial",
-      "verification": "smoke",
-      "remaining": [
-        "Verify debug print category persistence through the native backend"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Per-game debug settings remained isolated and the composite settings snapshot was unchanged after restart. Evidence: profile-143700.log."
     },
     "settings-game-specific": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify game-specific settings effects and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "The timing and sync checkboxes set the corresponding effective backend bitmasks to 1 and 2. Closing the alternate sync draft did not change them; both values survived restart."
     },
     "settings-paths": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify path editing, chooser actions, and persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Settings path page opened its chooser, selected a directory, and showed the accepted value; typed IPC paths persisted across a fresh process. Evidence: parity-ui-a/07-10-path*.png, profile-143700.log."
     },
     "movie-settings": {
       "behavior": "complete",
@@ -332,53 +320,46 @@
       "remaining": []
     },
     "annotations": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify annotation editing and movie persistence end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "The accessible annotation editor saved Unicode. Saving and reopening the fixture movie preserved the text in annotations.txt and the backend readback."
     },
     "input-editor": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify input editing, undo/redo, markers, and event actions against a real movie"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Real movie edits covered clipboard operations with events, adjacent marker shifts, undo/redo history, and Unicode saved/reopened. Evidence: native-parity-143109.log."
     },
     "input-events": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify event editing, save, cancel, and resulting movie state"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "In the real frame-0 dialog, New input and Save added an event. Clearing in a draft and cancelling kept it, and saving and reopening the movie preserved the serialized event."
     },
     "analog-inputs": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify analog input selection adds editable columns to the input editor"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Selecting the left-stick X axis added an editable column. The real cell editor wrote 1234 at frame 1; backend readback and reopening the movie preserved it."
     },
     "movie-change-log": {
-      "behavior": "partial",
-      "verification": "smoke",
-      "remaining": [
-        "Verify history selection applies undo and redo to a real movie"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "History replay was exercised alongside real movie edits and undo/redo. Evidence: native-parity-143109.log."
     },
     "encode": {
-      "behavior": "partial",
-      "verification": "not-run",
-      "remaining": [
-        "Verify encode configuration and start/stop output end to end"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Overwrite refusal preserved the existing output; paused Stop finalized a 1280x720 FFV1/FLAC capture. Evidence: native-parity-143109.log."
     },
     "game-information": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Bind game capability data and verify displayed values"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "SDL2 renderer and surface runs publish negotiated capabilities; the Qt dialog displays the real renderer and devices; Stop clears the record."
     },
     "input-mapping": {
       "behavior": "complete",
@@ -386,60 +367,52 @@
       "remaining": []
     },
     "controller-inputs": {
-      "behavior": "partial",
-      "verification": "smoke",
-      "remaining": [
-        "Verify controller edits reach and update a real game"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Both signed axis limits and buttons reached SDL; a foreign client was refused and closing released the override. Evidence: native-parity-143109.log."
     },
     "ram-search": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement memory search actions and validate search results"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "SDL2 fixture: one aligned uint32 hit in 4 KiB, +7 refine, previous value, initial snapshot, cancelled 64 MiB scan, and a fresh successful scan."
     },
     "ram-watch": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement watch list CRUD, file I/O, and live value updates"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Qt saves a watch whose value is read from the SDL2 game; live watch rows, reorder, removal, and native .wch reload preserve label and array length."
     },
     "ram-watch-edit": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement watch editing, offsets, freeze, and poke behavior"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "A draft leaves the old watch intact. The SDL2 child observes both direct and retargeted pointer pokes, and a frozen value returns after overwrite."
     },
     "pointer-scan": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement pointer scan, result actions, and pointermap file I/O"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Depth 2 finds the known +0x10/+0x20 chain on Linux with lightweight guards. A watch resolves it, matching .pm retains it, and disjoint .pm removes it."
     },
     "hex-view": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement memory navigation and value read/write behavior"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "Qt follows a selected watch to its mapped bytes. The SDL2 child observes fixed-width overwrite, undo and redo; a cross-boundary attempt preserves data."
     },
     "lua-console": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement script lifecycle, execution, and output handling"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "An actual Lua script loads before game start, prints the SDL2 movie frame, stops emitting while disabled, and reloads via inotify. Clearing output keeps the script; removal stops callbacks."
     },
     "time-trace": {
-      "behavior": "visual-only",
-      "verification": "not-run",
-      "remaining": [
-        "Implement trace controls, hash selection, and result display"
-      ]
+      "behavior": "complete",
+      "verification": "e2e",
+      "remaining": [],
+      "evidence": "SDL_GetTicks calls aggregate a count and backtrace. Full-width hashes round-trip as hex; Stop stabilizes the count and Clear removes rows and backtraces."
     }
   },
   "actions": [
@@ -1184,7 +1157,7 @@
       "hex-view": "%1-%2 %3; byte: %1, unsigned byte: %2; short: %1, unsigned short: %2; int: %1, unsigned int: %2, float: %3; long: %1, unsigned long: %2, double: %3",
       "lua-console": "Script; Add script file; Remove script file; Clear all script files; Clear output window",
       "time-trace": "Pick Hash; Clear Hash; Start Trace; Stop Trace; Clear Trace; time(); gettimeofday(); clock(); clock_gettime() realtime; clock_gettime() monotonic; SDL_GetTicks(); SDL_GetPerformanceCounter(); GetTickCount(); GetTickCount64(); QueryPerformanceCounter(); Unknown",
-      "main-window": "Recent Game Paths; Recent Movie Files; Starting…; Connecting…; Start a game to display its window here.; Frame Advance",
+      "main-window": "Recent Game Paths; Recent Movie Files; Starting…; Connecting…; Frame Advance",
       "models": "InputChangeLogModel: Action, --- start ---; MarkerModel: Frame; InputEditorModel: Frame; input descriptions and analog/controller labels are runtime-provided."
     },
     "window_manager": {

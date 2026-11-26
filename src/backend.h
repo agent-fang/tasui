@@ -2,7 +2,9 @@
 #define TASUI_BACKEND_H
 
 #include <QHash>
+#include <QJSValue>
 #include <QJsonObject>
+#include <QPointer>
 #include <QObject>
 #include <QProcess>
 #include <QString>
@@ -14,6 +16,7 @@
 #include "hyprpreview.h"
 #include "inputmodel.h"
 class QLocalSocket;
+class QJSEngine;
 class QTimer;
 
 /* Owns the headless libTAS process, the control socket and the input data
@@ -31,15 +34,16 @@ class Backend : public QObject
     Q_PROPERTY(QString initialMovie READ initialMovie CONSTANT)
     Q_PROPERTY(QVariantList markers READ markers NOTIFY markersChanged)
     Q_PROPERTY(QVariantList availableInputs READ availableInputs NOTIFY availableInputsChanged)
-    Q_PROPERTY(QVariantList frameEvents READ frameEvents NOTIFY frameEventsChanged)
     Q_PROPERTY(QVariantMap movieSettings READ movieSettings NOTIFY movieSettingsChanged)
-    Q_PROPERTY(QString movieAnnotations READ movieAnnotations NOTIFY movieAnnotationsChanged)
     Q_PROPERTY(QVariantMap encodeConfig READ encodeConfig NOTIFY encodeConfigChanged)
     Q_PROPERTY(QVariantMap executableOptions READ executableOptions NOTIFY executableOptionsChanged)
     Q_PROPERTY(QVariantMap runtimeSettings READ runtimeSettings NOTIFY runtimeSettingsChanged)
     Q_PROPERTY(QVariantMap moviePreferences READ moviePreferences NOTIFY moviePreferencesChanged)
     Q_PROPERTY(QVariantMap pathSettings READ pathSettings NOTIFY pathSettingsChanged)
     Q_PROPERTY(bool sessionStarting READ sessionStarting NOTIFY sessionStartingChanged)
+    Q_PROPERTY(bool gameStopping READ gameStopping NOTIFY stopProgressChanged)
+    Q_PROPERTY(bool stopTimedOut READ stopTimedOut NOTIFY stopProgressChanged)
+    Q_PROPERTY(bool stopUnconfirmed READ stopUnconfirmed NOTIFY stopProgressChanged)
     Q_PROPERTY(bool previewPaired READ previewPaired NOTIFY previewChanged)
     Q_PROPERTY(QString previewError READ previewError NOTIFY previewChanged)
     Q_PROPERTY(QStringList recentGamePaths READ recentGamePaths NOTIFY recentPathsChanged)
@@ -65,13 +69,14 @@ public:
     QString initialMovie() const { return m_initialMovie; }
     QVariantList markers() const { return m_markers; }
     QVariantList availableInputs() const { return m_availableInputs; }
-    bool sessionStarting() const { return m_sessionStarting; }
+    bool sessionStarting() const { return m_sessionStarting || m_gameStartPending; }
+    bool gameStopping() const { return m_stopProgress != StopProgress::Idle; }
+    bool stopTimedOut() const { return m_stopProgress == StopProgress::TimedOut; }
+    bool stopUnconfirmed() const { return m_stopProgress == StopProgress::Unconfirmed; }
     bool previewPaired() const { return m_preview.paired(); }
     QString previewError() const { return m_preview.error(); }
-    QVariantList frameEvents() const { return m_frameEvents; }
     QString alertText() const { return m_alertText; }
     QVariantMap movieSettings() const { return m_movieSettings; }
-    QString movieAnnotations() const { return m_movieAnnotations; }
     QVariantMap encodeConfig() const { return m_encodeConfig; }
     QVariantMap executableOptions() const { return m_executableOptions; }
     QVariantMap runtimeSettings() const { return m_runtimeSettings; }
@@ -86,12 +91,19 @@ public:
 
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
+    void setScriptEngine(QJSEngine *engine);
+    Q_INVOKABLE void toolRequest(const QString &command, const QVariantMap &args, const QJSValue &callback);
+    Q_INVOKABLE QString localFilePath(const QUrl &url) const;
 
     Q_INVOKABLE void setPreviewRect(const QRect &rect, bool controlsActive) { m_preview.setRect(rect, controlsActive); }
     Q_INVOKABLE void startSession(const QVariantMap &options);
-    Q_INVOKABLE void attachToBackend(const QString &path);
+    Q_INVOKABLE void ensureConfiguration(const QString &game);
+    Q_INVOKABLE void confirmMovieOverwrite(bool accepted);
+    Q_INVOKABLE void attachDebugger(const QString &mode);
+    void attachToBackend(const QString &path);
     Q_INVOKABLE void stopSession();
     Q_INVOKABLE void stopGame();
+    Q_INVOKABLE void forceStopGame();
     Q_INVOKABLE void pause(bool paused);
     Q_INVOKABLE void frameAdvance();
     Q_INVOKABLE void setFastForward(bool on);
@@ -100,8 +112,10 @@ public:
     Q_INVOKABLE void saveMovie();
     Q_INVOKABLE void refreshInputs();
     Q_INVOKABLE void setInput(int frame, int column, int value);
-    Q_INVOKABLE void insertFrames(int frame, int count);
-    Q_INVOKABLE void removeFrames(int frame, int count);
+    Q_INVOKABLE void editFrames(const QString &operation, int first, int count,
+                                const QString &clipboard, const QJSValue &callback);
+    Q_INVOKABLE void editColumn(const QString &operation, int column, const QVariantMap &values);
+    Q_INVOKABLE void setEditorOptions(const QVariantMap &options);
     Q_INVOKABLE void undoEditor();
     Q_INVOKABLE void redoEditor();
     Q_INVOKABLE void browseGame();
@@ -112,10 +126,14 @@ public:
     Q_INVOKABLE void addMarker(int frame, const QString &text);
     Q_INVOKABLE void removeMarker(int frame);
     Q_INVOKABLE void refreshMarkers();
-    Q_INVOKABLE void toggleEncode();
+    Q_INVOKABLE void toggleEncode(bool overwrite = false);
     Q_INVOKABLE void setAutoRestart(bool on);
     Q_INVOKABLE void setPauseAtFrame(int frame);
     Q_INVOKABLE void setMovieSkipSettings(bool on);
+    Q_INVOKABLE void setRecording(bool recording);
+    Q_INVOKABLE void setInitialMovieOptions(const QVariantMap &options);
+    Q_INVOKABLE void saveGameArguments(const QString &arguments);
+    Q_INVOKABLE void openMovie(const QString &path);
     Q_INVOKABLE void setFastForwardMode(int mode);
     Q_INVOKABLE void setFastForwardRender(int render);
     Q_INVOKABLE void exportMovie(const QString &path);
@@ -125,32 +143,32 @@ public:
     Q_INVOKABLE void setRealtime(int sec, int nsec);
     Q_INVOKABLE void seek(int frame);
     Q_INVOKABLE void clearAlert() { m_alertText.clear(); emit alertChanged(); }
+    Q_INVOKABLE QString translateDisplay(const QString &source) const;
+    Q_INVOKABLE QString inputDisplayName(const QVariantMap &input) const;
+    Q_INVOKABLE QString mappingDisplayBinding(const QVariantMap &mapping) const;
     Q_INVOKABLE void requestAvailableInputs();
-    Q_INVOKABLE void addColumn(int type, int which, const QString &description);
-    Q_INVOKABLE void loadFrameEvents(int frame);
-    Q_INVOKABLE void saveFrameEvents(int frame);
-    Q_INVOKABLE void addFrameEvent(int index = -1);
-    Q_INVOKABLE void removeFrameEvent(int index);
-    Q_INVOKABLE void clearFrameEvents();
-    Q_INVOKABLE void setFrameEvent(int index, const QString &field, int value);
+    Q_INVOKABLE void addColumn(int type, int which, const QString &description, const QJSValue &callback = {});
+    Q_INVOKABLE void loadFrameEvents(int frame, const QJSValue &callback);
+    Q_INVOKABLE void saveFrameEvents(int frame, const QVariantList &events, const QJSValue &callback);
     Q_INVOKABLE void loadMovieSettings();
     Q_INVOKABLE void saveMovieSettings(const QVariantMap &settings);
-    Q_INVOKABLE void saveAnnotations(const QString &text);
-    Q_INVOKABLE void loadAnnotations();
+    Q_INVOKABLE void saveAnnotations(const QString &text, const QJSValue &callback);
+    Q_INVOKABLE void loadAnnotations(const QJSValue &callback);
     Q_INVOKABLE void loadEncodeConfig();
     Q_INVOKABLE void saveEncodeConfig(const QVariantMap &settings);
     Q_INVOKABLE void saveDefaultEncodeConfig(const QString &options);
     Q_INVOKABLE void loadExecutableOptions();
-    Q_INVOKABLE void saveExecutableOptions(const QVariantMap &settings);
+    Q_INVOKABLE void saveExecutableOptions(const QVariantMap &settings, const QJSValue &callback = {});
     Q_INVOKABLE void loadRuntimeSettings();
-    Q_INVOKABLE void saveRuntimeSettings(const QVariantMap &settings);
+    Q_INVOKABLE void saveRuntimeSettings(const QVariantMap &settings, const QJSValue &callback = {});
     Q_INVOKABLE void loadMoviePreferences();
-    Q_INVOKABLE void saveMoviePreferences(const QVariantMap &settings);
+    Q_INVOKABLE void saveMoviePreferences(const QVariantMap &settings, const QJSValue &callback = {});
     Q_INVOKABLE void loadPathSettings();
-    Q_INVOKABLE void savePathSettings(const QVariantMap &settings);
+    Q_INVOKABLE void savePathSettings(const QVariantMap &settings, const QJSValue &callback = {});
     Q_INVOKABLE void loadChangeLog();
     Q_INVOKABLE void moveChangeLog(int index);
     Q_INVOKABLE void loadControllerInputs();
+    Q_INVOKABLE void setControllerPanelVisible(bool visible);
     Q_INVOKABLE void setControllerInputs(int controller, const QVariantMap &inputs);
     Q_INVOKABLE void loadInputMappings();
     Q_INVOKABLE void updateInputMapping(int group, int row, const QString &action);
@@ -167,11 +185,10 @@ signals:
     void markersChanged();
     void availableInputsChanged();
     void sessionStartingChanged();
+    void stopProgressChanged();
     void previewChanged();
-    void frameEventsChanged();
     void recentPathsChanged();
     void movieSettingsChanged();
-    void movieAnnotationsChanged();
     void encodeConfigChanged();
     void executableOptionsChanged();
     void runtimeSettingsChanged();
@@ -183,14 +200,29 @@ signals:
     void inputMappingKeyCaptured();
     void alertChanged();
     void screenshotTaken(const QString &path);
+    void movieOverwriteRequested(const QString &path);
+    void encodeOverwriteRequested(const QString &path);
+    void movieOpened(const QString &path);
 
 private:
     using Callback = std::function<void(const QJsonObject &)>;
+    enum class StopProgress { Idle, Waiting, TimedOut, Unconfirmed };
+    void setStopProgress(StopProgress progress);
+    void sendStopRequest(bool force);
 
     void ensureSocket();
-    void request(const QString &command, const QJsonObject &args = {}, Callback callback = {});
+    void request(const QString &command, const QJsonObject &args = {}, Callback callback = {},
+                 bool reportError = true);
     void handleLine(const QByteArray &line);
     void onSocketConnected();
+    void startConnectedGame();
+    void applyStartSettings(QList<QPair<QString, QJsonObject>> steps, qsizetype index);
+    void sendStartGame(const QString &overwritePath = {});
+    void setGameStartPending(bool pending);
+    Callback replyForScript(const QJSValue &callback, Callback before = {});
+    void savePreference(const QString &command, const QVariantMap &settings,
+                        const QJSValue &callback, void (Backend::*readBack)());
+    void refreshEditorData();
     void setError(const QString &error);
     void pollState();
     void fetchChunk(int generation, int start, int total);
@@ -206,7 +238,14 @@ private:
     QLocalSocket *m_socket = nullptr;
     QTimer *m_pollTimer;
     QTimer *m_connectTimer;
-    QHash<int, Callback> m_pending;
+    QTimer *m_stopTimer;
+    StopProgress m_stopProgress = StopProgress::Idle;
+    struct PendingRequest {
+        Callback callback;
+        bool reportError = true;
+    };
+    QHash<int, PendingRequest> m_pending;
+    QPointer<QJSEngine> m_scriptEngine;
     int m_nextId = 1;
     int m_connectAttempts = 0;
     int m_inputGeneration = 0;
@@ -217,10 +256,15 @@ private:
     QString m_initialMovie;
     QString m_runtimeDir;
     QString m_socketPath;
+    QString m_ownedGame;
+    QJsonObject m_launchSettings;
     QString m_pendingAuthor;
     QString m_pendingDebug;
+    QString m_pendingMovieOverwrite;
+    QString m_pendingMovieOpen;
     bool m_pendingSkipSettings = false;
     bool m_sessionStarting = false;
+    bool m_gameStartPending = false;
     bool m_attached = false;
     bool m_configureOnly = false;
     bool m_playback = false;
@@ -232,9 +276,7 @@ private:
     int m_pendingRealNsec = 0;
     QVariantList m_markers;
     QVariantList m_availableInputs;
-    QVariantList m_frameEvents;
     QVariantMap m_movieSettings;
-    QString m_movieAnnotations;
     QVariantMap m_encodeConfig;
     QVariantMap m_executableOptions;
     QVariantMap m_runtimeSettings;
