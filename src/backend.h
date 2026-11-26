@@ -15,6 +15,7 @@
 
 #include "hyprpreview.h"
 #include "inputmodel.h"
+class QClipboard;
 class QLocalSocket;
 class QJSEngine;
 class QTimer;
@@ -52,6 +53,8 @@ class Backend : public QObject
     Q_PROPERTY(int changeLogIndex READ changeLogIndex NOTIFY changeLogChanged)
     Q_PROPERTY(QVariantList controllerInputs READ controllerInputs NOTIFY controllerInputsChanged)
     Q_PROPERTY(QVariantList inputMappings READ inputMappings NOTIFY inputMappingsChanged)
+    Q_PROPERTY(bool inputClipboardAvailable READ inputClipboardAvailable NOTIFY inputClipboardChanged)
+    Q_PROPERTY(QVariantList inputClips READ inputClips NOTIFY inputClipsChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -88,6 +91,8 @@ public:
     int changeLogIndex() const { return m_changeLogIndex; }
     QVariantList controllerInputs() const { return m_controllerInputs; }
     QVariantList inputMappings() const { return m_inputMappings; }
+    bool inputClipboardAvailable() const;
+    QVariantList inputClips() const { return m_inputClips; }
 
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
@@ -111,9 +116,16 @@ public:
     Q_INVOKABLE void loadState(int slot);
     Q_INVOKABLE void saveMovie();
     Q_INVOKABLE void refreshInputs();
-    Q_INVOKABLE void setInput(int frame, int column, int value);
+    Q_INVOKABLE void paintInput(int first, int last, int column, int value, int alternateFrom = -1);
     Q_INVOKABLE void editFrames(const QString &operation, int first, int count,
-                                const QString &clipboard, const QJSValue &callback);
+                                const QString &clipboard, const QJSValue &callback,
+                                const QVariantList &ranges = {});
+    Q_INVOKABLE bool saveInputClip(const QString &name);
+    Q_INVOKABLE bool removeInputClip(const QString &name);
+    Q_INVOKABLE bool copyInputClip(const QString &name);
+    Q_INVOKABLE bool addInputKey(int qtKey, int nativeVirtualKey, const QString &text);
+    Q_INVOKABLE bool editorKey(int qtKey, int nativeVirtualKey, int modifiers,
+                               const QString &text, bool pressed);
     Q_INVOKABLE void editColumn(const QString &operation, int column, const QVariantMap &values);
     Q_INVOKABLE void setEditorOptions(const QVariantMap &options);
     Q_INVOKABLE void undoEditor();
@@ -197,6 +209,8 @@ signals:
     void changeLogChanged();
     void controllerInputsChanged();
     void inputMappingsChanged();
+    void inputClipboardChanged();
+    void inputClipsChanged();
     void inputMappingKeyCaptured();
     void alertChanged();
     void screenshotTaken(const QString &path);
@@ -225,12 +239,15 @@ private:
     void refreshEditorData();
     void setError(const QString &error);
     void pollState();
+    void syncInputs(bool growing);
     void fetchChunk(int generation, int start, int total);
     void setState(const QJsonObject &state);
     QString socketPath() const;
     void launchSession(const QVariantMap &options);
     bool eventFilter(QObject *object, QEvent *event) override;
     void requestInputMapping(const QString &command, const QJsonObject &args = {});
+    bool storeInputClips(QVariantList clips);
+    int editorKeysym(int qtKey, int nativeVirtualKey, const QString &text, bool pressed) const;
 
     InputModel *m_inputModel;
     HyprPreview m_preview;
@@ -250,6 +267,8 @@ private:
     int m_connectAttempts = 0;
     int m_inputGeneration = 0;
     int m_lastFrameCount = -1;
+    int m_loadedInputFrames = 0;
+    bool m_inputMetaDirty = true;
     QVariantMap m_state;
     QString m_error;
     QString m_initialGame;
@@ -288,6 +307,12 @@ private:
     int m_changeLogIndex = 0;
     QVariantList m_controllerInputs;
     QVariantList m_inputMappings;
+    QClipboard *m_clipboard = nullptr;
+    QVariantList m_inputClips;
+    int m_lastQtKey = 0;
+    int m_lastNativeVirtualKey = 0;
+    QString m_lastKeyText;
+    bool m_lastKeyPressed = false;
     int m_mappingCaptureGroup = -1;
     int m_mappingCaptureRow = -1;
     QString m_alertText;

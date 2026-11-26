@@ -2,6 +2,7 @@
 
 #include "inputmodel.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -21,7 +22,86 @@
 #include <algorithm>
 #include <utility>
 
+#include <xkbcommon/xkbcommon-keysyms.h>
+
 namespace {
+
+constexpr auto inputClipsKey = "inputEditor/clipboardArchives";
+
+qsizetype inputClipIndex(const QVariantList &clips, const QString &name)
+{
+    for (qsizetype i = 0; i < clips.size(); ++i) {
+        if (clips.at(i).toMap().value(QStringLiteral("name")).toString() == name)
+            return i;
+    }
+    return -1;
+}
+
+int qtKeyToKeysym(int key, const QString &text)
+{
+    if (key >= Qt::Key_F1 && key <= Qt::Key_F35)
+        return XKB_KEY_F1 + key - Qt::Key_F1;
+
+    switch (key) {
+    case Qt::Key_Escape: return XKB_KEY_Escape;
+    case Qt::Key_Backtab: return XKB_KEY_Tab;
+    case Qt::Key_Backspace: return XKB_KEY_BackSpace;
+    case Qt::Key_Return: return XKB_KEY_Return;
+    case Qt::Key_Enter: return XKB_KEY_KP_Enter;
+    case Qt::Key_Insert: return XKB_KEY_Insert;
+    case Qt::Key_Delete: return XKB_KEY_Delete;
+    case Qt::Key_Pause: return XKB_KEY_Pause;
+    case Qt::Key_Print: return XKB_KEY_Print;
+    case Qt::Key_SysReq: return XKB_KEY_Sys_Req;
+    case Qt::Key_Clear: return XKB_KEY_Clear;
+    case Qt::Key_Home: return XKB_KEY_Home;
+    case Qt::Key_End: return XKB_KEY_End;
+    case Qt::Key_Left: return XKB_KEY_Left;
+    case Qt::Key_Up: return XKB_KEY_Up;
+    case Qt::Key_Right: return XKB_KEY_Right;
+    case Qt::Key_Down: return XKB_KEY_Down;
+    case Qt::Key_PageUp: return XKB_KEY_Page_Up;
+    case Qt::Key_PageDown: return XKB_KEY_Page_Down;
+    case Qt::Key_Shift: return XKB_KEY_Shift_L;
+    case Qt::Key_Control: return XKB_KEY_Control_L;
+    case Qt::Key_Meta:
+    case Qt::Key_Super_L: return XKB_KEY_Super_L;
+    case Qt::Key_Super_R: return XKB_KEY_Super_R;
+    case Qt::Key_Alt: return XKB_KEY_Alt_L;
+    case Qt::Key_AltGr: return XKB_KEY_ISO_Level3_Shift;
+    case Qt::Key_CapsLock: return XKB_KEY_Caps_Lock;
+    case Qt::Key_NumLock: return XKB_KEY_Num_Lock;
+    case Qt::Key_ScrollLock: return XKB_KEY_Scroll_Lock;
+    case Qt::Key_Menu: return XKB_KEY_Menu;
+    case Qt::Key_Help: return XKB_KEY_Help;
+    default: break;
+    }
+
+    char32_t character = key > 0 && key <= 0x10ffff ? static_cast<char32_t>(key) : 0;
+    if (!character && text.size() == 1)
+        character = text.at(0).unicode();
+    else if (!character && text.size() == 2 && text.at(0).isHighSurrogate() && text.at(1).isLowSurrogate())
+        character = QChar::surrogateToUcs4(text.at(0), text.at(1));
+    if (!QChar::isPrint(character))
+        return 0;
+    character = QChar::toLower(character);
+    return static_cast<int>(character <= 0xff ? character : (character | 0x01000000));
+}
+
+int editorModifierMask(int modifiers)
+{
+    // libTAS convertQtModifiers uses its Meta flag for Qt Alt, and vice versa.
+    int mask = 0;
+    if (modifiers & Qt::ShiftModifier)
+        mask |= 0x010000;
+    if (modifiers & Qt::ControlModifier)
+        mask |= 0x040000;
+    if (modifiers & Qt::AltModifier)
+        mask |= 0x100000;
+    if (modifiers & Qt::MetaModifier)
+        mask |= 0x400000;
+    return mask;
+}
 
 QString prependPath(const QString &value, const QString &entry)
 {
@@ -55,6 +135,15 @@ Backend::Backend(QObject *parent)
     const QSettings settings(QStringLiteral("tasui"), QStringLiteral("tasui"));
     m_recentGamePaths = settings.value(QStringLiteral("history/gamePaths")).toStringList();
     m_recentMoviePaths = settings.value(QStringLiteral("history/moviePaths")).toStringList();
+    m_inputClips = settings.value(QLatin1String(inputClipsKey)).toList();
+    if (auto *application = QCoreApplication::instance()) {
+        application->installEventFilter(this);
+        if (qobject_cast<QGuiApplication *>(application)) {
+            m_clipboard = QGuiApplication::clipboard();
+            if (m_clipboard)
+                connect(m_clipboard, &QClipboard::dataChanged, this, &Backend::inputClipboardChanged);
+        }
+    }
     if (!m_recentGamePaths.isEmpty())
         m_initialGame = m_recentGamePaths.constFirst();
     if (!m_recentMoviePaths.isEmpty())
@@ -66,7 +155,6 @@ Backend::Backend(QObject *parent)
     connect(m_stopTimer, &QTimer::timeout, this, [this] {
         setStopProgress(StopProgress::TimedOut);
     });
-    connect(m_inputModel, &InputModel::inputEdited, this, &Backend::setInput);
     connect(&m_preview, &HyprPreview::changed, this, &Backend::previewChanged);
 
     m_connectTimer->setInterval(200);
@@ -669,7 +757,7 @@ void Backend::setState(const QJsonObject &state)
     if (editorChanged)
         refreshEditorData();
     else if (frames != m_lastFrameCount)
-        refreshInputs();
+        syncInputs(frames > m_lastFrameCount && state.value(QStringLiteral("status")).toInt() == 2);
     const bool gameActive = !m_configureOnly && state.value(QStringLiteral("status")).toInt() > 0;
     m_preview.setWindowId(gameActive
         ? static_cast<quint32>(state.value(QStringLiteral("gameWindowId")).toInteger())
@@ -936,6 +1024,46 @@ void Backend::requestAvailableInputs()
     });
 }
 
+int Backend::editorKeysym(int qtKey, int nativeVirtualKey, const QString &text, bool pressed) const
+{
+    if (qtKey == Qt::Key_Tab)
+        return XKB_KEY_Tab;
+    if (nativeVirtualKey > 0)
+        return nativeVirtualKey;
+    if (m_lastNativeVirtualKey > 0 && m_lastQtKey == qtKey && m_lastKeyPressed == pressed
+        && m_lastKeyText == text)
+        return m_lastNativeVirtualKey;
+    return qtKeyToKeysym(qtKey, text);
+}
+
+bool Backend::addInputKey(int qtKey, int nativeVirtualKey, const QString &text)
+{
+    const int keysym = editorKeysym(qtKey, nativeVirtualKey, text, true);
+    if (!keysym)
+        return false;
+    if (!connected()) {
+        setError(tr("Control socket disconnected"));
+        return false;
+    }
+    request(QStringLiteral("inputs.addKey"), {{QStringLiteral("keysym"), keysym}},
+            [this](const QJsonObject &response) {
+        if (response.value(QStringLiteral("ok")).toBool())
+            refreshEditorData();
+    });
+    return true;
+}
+
+bool Backend::editorKey(int qtKey, int nativeVirtualKey, int modifiers, const QString &text, bool pressed)
+{
+    const int keysym = editorKeysym(qtKey, nativeVirtualKey, text, pressed);
+    if (!keysym || !connected())
+        return false;
+    request(QStringLiteral("editor.key"),
+            {{QStringLiteral("keysym"), keysym}, {QStringLiteral("modifiers"), editorModifierMask(modifiers)},
+             {QStringLiteral("pressed"), pressed}});
+    return true;
+}
+
 void Backend::addColumn(int type, int which, const QString &description, const QJSValue &callback)
 {
     request(QStringLiteral("inputs.addColumn"),
@@ -1149,6 +1277,12 @@ void Backend::takeScreenshot()
 
 void Backend::refreshInputs()
 {
+    syncInputs(false);
+}
+
+void Backend::syncInputs(bool growing)
+{
+    m_inputMetaDirty = m_inputMetaDirty || !growing;
     const int generation = ++m_inputGeneration;
 
     request(QStringLiteral("inputs.meta"), {}, [this, generation](const QJsonObject &response) {
@@ -1159,8 +1293,10 @@ void Backend::refreshInputs()
         const int frames = result.value(QStringLiteral("frameCount")).toInt();
         const QJsonArray columns = result.value(QStringLiteral("columns")).toArray();
         m_lastFrameCount = frames;
-        m_inputModel->applyMeta(frames, columns.toVariantList());
-        fetchChunk(generation, 0, frames);
+        if (!m_inputModel->applyMeta(frames, columns.toVariantList(), !m_inputMetaDirty))
+            m_loadedInputFrames = 0;
+        m_inputMetaDirty = false;
+        fetchChunk(generation, m_loadedInputFrames, frames);
     });
 }
 
@@ -1176,8 +1312,11 @@ void Backend::fetchChunk(int generation, int start, int total)
                 if (generation != m_inputGeneration || !response.value(QStringLiteral("ok")).toBool())
                     return;
                 const QJsonObject result = response.value(QStringLiteral("result")).toObject();
-                m_inputModel->applyRows(start, result.value(QStringLiteral("rows")).toArray().toVariantList());
-                fetchChunk(generation, start + count, total);
+                const QVariantList rows = result.value(QStringLiteral("rows")).toArray().toVariantList();
+                m_inputModel->applyRows(start, rows);
+                m_loadedInputFrames = start + qMin(count, static_cast<int>(rows.size()));
+                if (rows.size() == count)
+                    fetchChunk(generation, m_loadedInputFrames, total);
             });
 }
 
@@ -1211,31 +1350,120 @@ void Backend::saveMovie()
     request(QStringLiteral("movie.save"));
 }
 
-void Backend::setInput(int frame, int column, int value)
+void Backend::paintInput(int first, int last, int column, int value, int alternateFrom)
 {
+    if (m_inputModel->columnLocked(column))
+        return;
     request(QStringLiteral("inputs.set"),
-            {{QStringLiteral("frame"), frame},
-             {QStringLiteral("column"), column},
-             {QStringLiteral("value"), value}},
+            {{QStringLiteral("frame"), first}, {QStringLiteral("last"), last},
+             {QStringLiteral("column"), column - 2}, {QStringLiteral("value"), value},
+             {QStringLiteral("type"), m_inputModel->columnType(column)},
+             {QStringLiteral("which"), m_inputModel->columnWhich(column)},
+             {QStringLiteral("alternateFrom"), alternateFrom}},
             [this](const QJsonObject &response) {
-                if (!response.value(QStringLiteral("ok")).toBool())
-                    refreshInputs();
+                if (response.value(QStringLiteral("ok")).toBool())
+                    pollState();
             });
 }
 
 void Backend::editFrames(const QString &operation, int first, int count,
-                         const QString &clipboard, const QJSValue &callback)
+                         const QString &clipboard, const QJSValue &callback, const QVariantList &ranges)
 {
     QJsonObject args{{QStringLiteral("op"), operation}, {QStringLiteral("first"), first},
                      {QStringLiteral("count"), count}};
+    const bool paste = operation == QStringLiteral("paste") || operation == QStringLiteral("pasteInsert");
     if (!clipboard.isEmpty())
         args.insert(QStringLiteral("clipboard"), clipboard);
+    else if (paste && m_clipboard)
+        args.insert(QStringLiteral("clipboard"), m_clipboard->text());
+    if (!ranges.isEmpty())
+        args.insert(QStringLiteral("ranges"), QJsonArray::fromVariantList(ranges));
+
+    const bool copy = operation == QStringLiteral("copy");
+    const bool cut = operation == QStringLiteral("cut");
     request(QStringLiteral("editor.frames"), args,
-            replyForScript(callback, [this, operation](const QJsonObject &response) {
-        if (operation != QStringLiteral("copy") && response.value(QStringLiteral("ok")).toBool()
-            && !response.value(QStringLiteral("result")).toObject().value(QStringLiteral("pending")).toBool())
+            replyForScript(callback, [this, copy, cut](const QJsonObject &response) {
+        if (!response.value(QStringLiteral("ok")).toBool())
+            return;
+        const QJsonObject result = response.value(QStringLiteral("result")).toObject();
+        if ((copy || cut) && m_clipboard) {
+            const QJsonValue text = result.value(QStringLiteral("clipboard"));
+            if (text.isString())
+                m_clipboard->setText(text.toString());
+        }
+        if (!copy && !result.value(QStringLiteral("pending")).toBool())
             refreshEditorData();
     }));
+}
+
+bool Backend::inputClipboardAvailable() const
+{
+    return m_clipboard && !m_clipboard->text().isEmpty();
+}
+
+bool Backend::storeInputClips(QVariantList clips)
+{
+    QSettings settings(QStringLiteral("tasui"), QStringLiteral("tasui"));
+    settings.setAtomicSyncRequired(true);
+    settings.setValue(QLatin1String(inputClipsKey), clips);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        setError(tr("Could not save the input clipboard archive to %1.").arg(settings.fileName()));
+        return false;
+    }
+    m_inputClips = std::move(clips);
+    emit inputClipsChanged();
+    return true;
+}
+
+bool Backend::saveInputClip(const QString &name)
+{
+    const QString clipName = name.trimmed();
+    if (clipName.isEmpty()) {
+        setError(tr("Enter a name for the saved input."));
+        return false;
+    }
+    const QString text = m_clipboard ? m_clipboard->text() : QString();
+    if (text.isEmpty()) {
+        setError(tr("The system clipboard has no text to save."));
+        return false;
+    }
+
+    QVariantList clips = m_inputClips;
+    const qsizetype index = inputClipIndex(clips, clipName);
+    QVariantMap entry{{QStringLiteral("name"), clipName}, {QStringLiteral("text"), text}};
+    if (index < 0)
+        clips.append(std::move(entry));
+    else
+        clips[index] = std::move(entry);
+    return storeInputClips(std::move(clips));
+}
+
+bool Backend::removeInputClip(const QString &name)
+{
+    const qsizetype index = inputClipIndex(m_inputClips, name.trimmed());
+    if (index < 0) {
+        setError(tr("Saved input “%1” was not found.").arg(name));
+        return false;
+    }
+    QVariantList clips = m_inputClips;
+    clips.removeAt(index);
+    return storeInputClips(std::move(clips));
+}
+
+bool Backend::copyInputClip(const QString &name)
+{
+    const qsizetype index = inputClipIndex(m_inputClips, name.trimmed());
+    if (index < 0) {
+        setError(tr("Saved input “%1” was not found.").arg(name));
+        return false;
+    }
+    if (!m_clipboard) {
+        setError(tr("The system clipboard is unavailable."));
+        return false;
+    }
+    m_clipboard->setText(m_inputClips.at(index).toMap().value(QStringLiteral("text")).toString());
+    return true;
 }
 
 void Backend::editColumn(const QString &operation, int column, const QVariantMap &values)
@@ -1352,7 +1580,6 @@ void Backend::beginInputMappingCapture(int group, int row)
         return;
     m_mappingCaptureGroup = group;
     m_mappingCaptureRow = row;
-    QCoreApplication::instance()->installEventFilter(this);
 }
 
 void Backend::cancelInputMappingCapture()
@@ -1360,18 +1587,26 @@ void Backend::cancelInputMappingCapture()
     if (m_mappingCaptureRow < 0)
         return;
     m_mappingCaptureRow = -1;
-    QCoreApplication::instance()->removeEventFilter(this);
 }
 
 bool Backend::eventFilter(QObject *object, QEvent *event)
 {
+    const QEvent::Type type = event->type();
+    if (type == QEvent::KeyPress || type == QEvent::KeyRelease) {
+        // Qt Quick exposes the scan code, but only QKeyEvent retains the native keysym.
+        const auto *key = static_cast<const QKeyEvent *>(event);
+        m_lastQtKey = key->key();
+        m_lastNativeVirtualKey = static_cast<int>(key->nativeVirtualKey());
+        m_lastKeyText = key->text();
+        m_lastKeyPressed = type == QEvent::KeyPress;
+    }
     if (m_mappingCaptureRow < 0)
         return QObject::eventFilter(object, event);
-    if (event->type() == QEvent::ShortcutOverride) {
+    if (type == QEvent::ShortcutOverride) {
         event->accept();
         return true;
     }
-    if (event->type() != QEvent::KeyPress)
+    if (type != QEvent::KeyPress)
         return QObject::eventFilter(object, event);
 
     const auto *key = static_cast<QKeyEvent *>(event);

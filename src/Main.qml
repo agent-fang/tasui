@@ -45,8 +45,9 @@ ApplicationWindow {
 
     property int selectedFrame: -1
     property int selectionAnchor: -1
-    readonly property int selectionFirst: Math.min(selectedFrame, selectionAnchor)
-    readonly property int selectionLast: Math.max(selectedFrame, selectionAnchor)
+    property var selectedRanges: []
+    readonly property int selectionFirst: selectedRanges.length ? selectedRanges[0].first : -1
+    readonly property int selectedCount: selectedRanges.reduce((sum, range) => sum + range.count, 0)
     property int selectedColumn: -1
     property int editFrame: -1
     property int editColumn: -1
@@ -56,8 +57,14 @@ ApplicationWindow {
     property string lastScreenshot: ""
     property bool markersPanelVisible: false
     property bool disableAutoScroll: false
-    property int lastObservedFrame: -1
-    property string inputClipboard: ""
+    readonly property int playheadFrame: root.activeGame ? (root.state.frame ?? -1) : -1
+    onPlayheadFrameChanged: Qt.callLater(table.followPlayhead)
+    onDisableAutoScrollChanged: {
+        if (!disableAutoScroll) {
+            table.following = true
+            Qt.callLater(table.followPlayhead)
+        }
+    }
     property string launchProfile: ""
     property bool argumentsEdited: false
     property bool mappingRequested: false
@@ -119,10 +126,48 @@ ApplicationWindow {
         backend.ensureConfiguration(path)
     }
 
-    function selectFrame(frame, extend) {
+    function selectFrame(frame, extend, toggle) {
+        if (frame < 0) {
+            selectedRanges = []
+        } else if (extend && selectionAnchor >= 0) {
+            selectedRanges = [{first: Math.min(selectionAnchor, frame), count: Math.abs(frame - selectionAnchor) + 1}]
+        } else if (toggle) {
+            const ranges = []
+            let found = false
+            for (const range of selectedRanges) {
+                const end = range.first + range.count
+                if (frame < range.first || frame >= end) {
+                    ranges.push(range)
+                    continue
+                }
+                found = true
+                if (frame > range.first)
+                    ranges.push({first: range.first, count: frame - range.first})
+                if (frame + 1 < end)
+                    ranges.push({first: frame + 1, count: end - frame - 1})
+            }
+            if (!found)
+                ranges.push({first: frame, count: 1})
+            ranges.sort((a, b) => a.first - b.first)
+            const merged = []
+            for (const range of ranges) {
+                const previous = merged[merged.length - 1]
+                if (previous && previous.first + previous.count === range.first)
+                    previous.count += range.count
+                else
+                    merged.push({first: range.first, count: range.count})
+            }
+            selectedRanges = merged
+        } else {
+            selectedRanges = [{first: frame, count: 1}]
+        }
         if (!extend || selectionAnchor < 0)
             selectionAnchor = frame
-        selectedFrame = frame
+        selectedFrame = frameIsSelected(frame) ? frame : selectionFirst
+    }
+
+    function frameIsSelected(frame) {
+        return selectedRanges.some(range => frame >= range.first && frame < range.first + range.count)
     }
 
     function selectColumn(column) {
@@ -132,15 +177,15 @@ ApplicationWindow {
         selAutofire = backend.inputModel.columnFlag(column, "autofire")
     }
 
-    function editFrames(operation, count) {
+    function editFrames(operation, count, clip) {
         if (selectionFirst < 0)
             return
-        const size = count ?? (selectionLast - selectionFirst + 1)
-        const paste = operation === "paste" || operation === "pasteInsert"
-        backend.editFrames(operation, selectionFirst, size, paste ? inputClipboard : "", function(result, error) {
-            if (!error && (operation === "copy" || operation === "cut"))
-                root.inputClipboard = result.clipboard ?? ""
-        })
+        const ranges = count === undefined ? selectedRanges : []
+        backend.editFrames(operation, selectionFirst, count ?? selectedRanges[0].count, clip ?? "",
+                           function(result, error) {
+            if (!error && operation === "paste")
+                root.selectFrame(-1, false)
+        }, ranges)
     }
 
     function seekToFrame(frame) {
@@ -194,12 +239,12 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Space"
-        enabled: root.activeGame
+        enabled: root.activeGame && !table.activeFocus && !addKeyDialog.visible
         onActivated: backend.pause(!root.state.paused)
     }
     Shortcut {
         sequence: "."
-        enabled: root.activeGame
+        enabled: root.activeGame && !table.activeFocus && !addKeyDialog.visible
         onActivated: backend.frameAdvance()
     }
     Shortcut {
@@ -553,10 +598,8 @@ ApplicationWindow {
                         font.pixelSize: theme.fontSizeBody
                         MenuItem {
                             text: qsTr("Add boolean input column")
-                            onTriggered: {
-                                backend.requestAvailableInputs()
-                                addColumnDialog.open()
-                            }
+                            enabled: root.hasMovie
+                            onTriggered: addKeyDialog.open()
                         }
                         MenuItem {
                             text: qsTr("Add analog input column")
@@ -565,14 +608,20 @@ ApplicationWindow {
                     }
 
                     Menu {
+                        id: frameMenu
+                        background: Rectangle {
+                            implicitWidth: 240
+                            color: theme.surface
+                        }
                         Material.roundedScale: Material.NotRounded
                         title: qsTr("Frames")
+                        objectName: "frameMenu"
                         font.pixelSize: theme.fontSizeBody
 
                         MenuItem {
                             action: Action {
                                 text: qsTr("Edit frame events")
-                                enabled: root.connected && root.selectedFrame >= (root.state.frame ?? 0)
+                                enabled: root.connected && root.selectedCount === 1 && root.selectedFrame >= (root.state.frame ?? 0)
                                          && root.selectedFrame < backend.inputModel.frames()
                                 onTriggered: root.openSurface("input-events")
                             }
@@ -629,7 +678,10 @@ ApplicationWindow {
                             action: Action {
                                 text: qsTr("Truncate")
                                 enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("truncate")
+                                onTriggered: {
+                                    truncateMovieDialog.frame = root.selectionFirst
+                                    truncateMovieDialog.open()
+                                }
                             }
                         }
                         MenuItem {
@@ -662,7 +714,7 @@ ApplicationWindow {
                                 text: qsTr("Paste")
                                 shortcut: "Ctrl+V"
                                 enabled: root.connected && root.selectedFrame >= 0
-                                        && root.inputClipboard.length > 0
+                                        && backend.inputClipboardAvailable
                                 onTriggered: root.editFrames("paste")
                             }
                         }
@@ -671,9 +723,13 @@ ApplicationWindow {
                                 text: qsTr("Paste Insert")
                                 shortcut: "Ctrl+Shift+V"
                                 enabled: root.connected && root.selectedFrame >= 0
-                                        && root.inputClipboard.length > 0
+                                        && backend.inputClipboardAvailable
                                 onTriggered: root.editFrames("pasteInsert")
                             }
+                        }
+                        MenuItem {
+                            text: qsTr("Input clipboard archive")
+                            onTriggered: inputClipboardDialog.open()
                         }
                         MenuSeparator { }
                         MenuItem {
@@ -767,6 +823,8 @@ ApplicationWindow {
                     target: backend.inputModel
                     function onModelReset() {
                         table.forceLayout()
+                        table.strokeColumn = -1
+                        Qt.callLater(table.followPlayhead)
                     }
                 }
 
@@ -792,6 +850,10 @@ ApplicationWindow {
                                 required property int column
                                 required property var display
                                 textFormat: Text.PlainText
+                                leftPadding: 6
+                                rightPadding: 6
+                                readonly property bool inputColumn: column >= 2 && column < backend.inputModel.plusColumn()
+                                readonly property bool analog: inputColumn && !table.booleanColumn(column)
                                 text: display ?? ""
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
@@ -810,6 +872,46 @@ ApplicationWindow {
                                     enabled: headerCell.column === backend.inputModel.plusColumn()
                                     onTapped: addColumnMenu.popup()
                                 }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: headerCell.inputColumn
+                                    preventStealing: true
+                                    property real startX
+                                    onPressed: function(mouse) { startX = mouse.x }
+                                    onReleased: function(mouse) {
+                                        if (Math.abs(mouse.x - startX) < Qt.styleHints.startDragDistance)
+                                            return
+                                        const point = mapToItem(header.contentItem, mouse.x, height / 2)
+                                        const to = header.cellAtPosition(point, true).x
+                                        if (to !== headerCell.column && to >= 2 && to < backend.inputModel.plusColumn())
+                                            backend.editColumn("move", headerCell.column, {to: to - 2})
+                                    }
+                                }
+                                MouseArea {
+                                    id: columnSize
+                                    width: 6
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    enabled: headerCell.analog
+                                    cursorShape: Qt.SplitHCursor
+                                    preventStealing: true
+                                    property real startX
+                                    property real startWidth
+                                    onPressed: function(mouse) {
+                                        startX = mapToItem(header, mouse.x, mouse.y).x
+                                        startWidth = headerCell.width
+                                    }
+                                    onPositionChanged: function(mouse) {
+                                        if (!pressed)
+                                            return
+                                        const delta = mapToItem(header, mouse.x, mouse.y).x - startX
+                                        const widths = Object.assign({}, table.columnWidths)
+                                        widths[table.columnKey(headerCell.column)] = Math.max(30, startWidth + delta)
+                                        table.columnWidths = widths
+                                        table.forceLayout()
+                                    }
+                                }
                             }
                         }
 
@@ -822,15 +924,109 @@ ApplicationWindow {
                     clip: true
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
+                    property bool following: true
+                    property bool seeking: false
+                    onMovementStarted: following = false
+                    property bool rightActionTaken: false
+                    property var columnWidths: ({})
+
+                    function columnKey(column) {
+                        return backend.inputModel.columnType(column) + ":" + backend.inputModel.columnWhich(column)
+                    }
+
+                    function booleanColumn(column) {
+                        const type = backend.inputModel.columnType(column)
+                        return type === 0 || type === 5 || type === 10 || type === 15
+                            || type === 17 || type === 19 || type === 21
+                    }
+
+                    Keys.onPressed: function(event) {
+                        if (rows > 0 && (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0) {
+                            let row = root.selectedFrame
+                            if (event.key === Qt.Key_Home)
+                                row = 0
+                            else if (event.key === Qt.Key_End)
+                                row = rows - 1
+                            else if (event.key === Qt.Key_Up)
+                                row = Math.max(0, row - 1)
+                            else if (event.key === Qt.Key_Down)
+                                row = Math.min(rows - 1, row + 1)
+                            else if (event.key === Qt.Key_PageUp)
+                                row = Math.max(0, row - Math.max(1, Math.floor(height / 26)))
+                            else if (event.key === Qt.Key_PageDown)
+                                row = Math.min(rows - 1, row + Math.max(1, Math.floor(height / 26)))
+                            else
+                                row = -1
+                            if (row >= 0) {
+                                root.selectFrame(row, (event.modifiers & Qt.ShiftModifier) !== 0)
+                                following = false
+                                positionViewAtRow(row, TableView.Contain)
+                                event.accepted = true
+                                return
+                            }
+                        }
+                        if (!event.isAutoRepeat && root.activeGame)
+                            event.accepted = backend.editorKey(event.key, 0, event.modifiers, event.text, true)
+                    }
+                    Keys.onReleased: function(event) {
+                        if (!event.isAutoRepeat && root.activeGame)
+                            backend.editorKey(event.key, 0, event.modifiers, event.text, false)
+                    }
+                    onRowsChanged: Qt.callLater(followPlayhead)
+                    property int strokeColumn: -1
+                    property int strokeFirst: -1
+                    property int strokeLast: -1
+                    property int strokeValue: 0
+                    property int alternateFrom: -1
+
+                    function beginStroke(row, column, value, alternate) {
+                        strokeFirst = row
+                        strokeLast = row
+                        strokeValue = value
+                        alternateFrom = alternate ? row : -1
+                        strokeColumn = column
+                    }
+
+                    function extendStroke(point) {
+                        const row = cellAtPosition(point, true).y
+                        if (row >= 0) {
+                            strokeFirst = Math.min(strokeFirst, row)
+                            strokeLast = Math.max(strokeLast, row)
+                        }
+                    }
+
+                    function finishStroke() {
+                        if (strokeColumn >= 0)
+                            backend.paintInput(strokeFirst, strokeLast, strokeColumn, strokeValue, alternateFrom)
+                        strokeColumn = -1
+                    }
+
+                    function previewValue(row) {
+                        return alternateFrom >= 0 && (row - alternateFrom) % 2 !== 0
+                            ? 1 - strokeValue : strokeValue
+                    }
+
+                    function followPlayhead() {
+                        const frame = root.playheadFrame
+                        if (frame < 0) {
+                            following = true
+                            return
+                        }
+                        if (root.disableAutoScroll || moving || strokeColumn >= 0 || frame >= rows
+                            || (root.state.seekFrame ?? 0) > 0 || root.state.loadingSavestate)
+                            return
+                        if (!following && frame >= topRow && frame <= bottomRow)
+                            return
+                        following = true
+                        const lead = Math.floor(height / 26 / 4) + 1
+                        positionViewAtRow(Math.max(0, frame - lead), TableView.AlignTop)
+                    }
 
                     columnWidthProvider: function(column) {
                         if (column === 0) return 24
                         if (column === 1) return 56
                         if (column === backend.inputModel.plusColumn()) return 24
-                        const type = backend.inputModel.columnType(column)
-                        const isBoolean = type === 0 || type === 5 || type === 10
-                            || type === 15 || type === 17 || type === 19 || type === 21
-                        return isBoolean ? 46 : 64
+                        return booleanColumn(column) ? 46 : (columnWidths[columnKey(column)] ?? 64)
                     }
                     rowHeightProvider: function(row) {
                         return 26
@@ -846,16 +1042,24 @@ ApplicationWindow {
                         required property int row
                         required property int column
                         required property int value
+                        required property bool recorded
+                        readonly property bool current: row === root.playheadFrame
+                        readonly property bool past: recorded && row < root.playheadFrame
+                        readonly property bool canRewind: past && (root.state.rootFrame ?? 0) > 0 && row >= root.state.rootFrame
 
-                        readonly property bool selected: row >= root.selectionFirst && row <= root.selectionLast
+                        readonly property bool selected: root.frameIsSelected(row)
                         readonly property bool plusColumn: column === backend.inputModel.plusColumn()
-                        readonly property bool isBoolean: {
-                            const type = backend.inputModel.columnType(column)
-                            return type === 0 || type === 5 || type === 10
-                                || type === 15 || type === 17 || type === 19 || type === 21
-                        }
+                        readonly property bool isBoolean: table.booleanColumn(column)
+                        readonly property bool painting: column === table.strokeColumn
+                            && row >= table.strokeFirst && row <= table.strokeLast
+                        readonly property int shownValue: painting ? table.previewValue(row) : value
+                        readonly property bool inputCell: column >= 2 && !plusColumn
 
-                        color: selected ? theme.selection : "transparent"
+                        color: current ? Qt.tint(selected ? theme.selection : theme.background, Qt.alpha(theme.accent, 0.45))
+                                       : selected ? theme.selection
+                                                  : past ? Qt.tint(theme.background, canRewind ? Qt.rgba(0.24, 0.72, 0.43, 0.22)
+                                                                                               : Qt.rgba(0.72, 0.26, 0.24, 0.12))
+                                                         : "transparent"
                         border.width: 0
 
                         Text {
@@ -865,17 +1069,56 @@ ApplicationWindow {
                                   : (column === 0
                                      ? (value > 0 ? (value === 10 ? "B" : String(value)) : "")
                                      : (column === 1 ? String(row)
-                                                     : (isBoolean ? (value ? "●" : "") : String(value))))
-                            color: column < 2 ? Material.hintTextColor : Material.foreground
+                                                     : (!recorded && !painting ? "" : (isBoolean ? (shownValue ? "●" : "") : String(shownValue)))))
+                            color: current ? theme.foreground
+                                           : column < 2 ? Material.hintTextColor : Material.foreground
                             font.pixelSize: theme.fontSizeBody
                         }
 
                         MouseArea {
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            preventStealing: table.strokeColumn >= 0 || analogDrag
+                            property bool analogDrag: false
+                            scrollGestureEnabled: false
+                            onWheel: function(wheel) {
+                                if (!root.activeGame || !(wheel.buttons & Qt.RightButton) || wheel.angleDelta.y === 0) {
+                                    wheel.accepted = false
+                                    return
+                                }
+                                table.rightActionTaken = true
+                                if (wheel.angleDelta.y < 0)
+                                    backend.frameAdvance()
+                                else if (root.state.paused && root.playheadFrame > 0)
+                                    root.seekToFrame(root.playheadFrame - 1)
+                            }
+
+                            onPositionChanged: function(mouse) {
+                                if (!(mouse.buttons & Qt.LeftButton) || !inputCell)
+                                    return
+                                const point = mapToItem(table.contentItem, mouse.x, mouse.y)
+                                const targetRow = table.cellAtPosition(point, true).y
+                                if (analogDrag && table.strokeColumn < 0 && targetRow >= 0 && targetRow !== row)
+                                    table.beginStroke(row, column, value, false)
+                                if (table.strokeColumn >= 0)
+                                    table.extendStroke(point)
+                            }
+                            onReleased: function(mouse) {
+                                if (mouse.button === Qt.RightButton && recorded && !plusColumn && !table.rightActionTaken) {
+                                    frameMenu.popup()
+                                    return
+                                }
+                                analogDrag = false
+                                table.finishStroke()
+                            }
+                            onCanceled: {
+                                analogDrag = false
+                                table.strokeColumn = -1
+                            }
 
                             function selectCell(mouse) {
-                                root.selectFrame(row, (mouse.modifiers & Qt.ShiftModifier) !== 0)
+                                root.selectFrame(row, (mouse.modifiers & Qt.ShiftModifier) !== 0,
+                                                 (mouse.modifiers & Qt.ControlModifier) !== 0)
                                 root.selectColumn(column)
                             }
 
@@ -886,22 +1129,37 @@ ApplicationWindow {
                                     addColumnMenu.popup()
                                     return
                                 }
+                                if (inputCell)
+                                    return
                                 selectCell(mouse)
+                                if (column === 0 && root.activeGame)
+                                    root.seekToFrame(row)
                             }
                             onPressed: function(mouse) {
-                                if (mouse.button !== Qt.RightButton || column < 2 || plusColumn)
-                                    return
-                                selectCell(mouse)
-                                columnMenu.popup()
+                                table.forceActiveFocus()
+                                if (mouse.button === Qt.RightButton) {
+                                    if (recorded && !plusColumn) {
+                                        if (!root.frameIsSelected(row))
+                                            root.selectFrame(row, false)
+                                        table.rightActionTaken = false
+                                    }
+                                } else if (inputCell && root.hasMovie && !backend.inputModel.columnFlag(column, "locked")) {
+                                    root.selectFrame(-1, false)
+                                    if (isBoolean) {
+                                        const alternate = (mouse.modifiers & Qt.ControlModifier) !== 0
+                                        table.beginStroke(row, column, alternate || !value ? 1 : 0, alternate)
+                                    } else {
+                                        analogDrag = true
+                                    }
+                                }
                             }
                             onDoubleClicked: {
-                                if (column < 2 || plusColumn)
-                                    return
-                                if (isBoolean) {
-                                    backend.inputModel.setData(
-                                        backend.inputModel.index(row, column), value ? 0 : 1)
+                                if (column === 1 && recorded) {
+                                    root.openMarker(row)
                                     return
                                 }
+                                if (!inputCell || isBoolean || !root.hasMovie || backend.inputModel.columnFlag(column, "locked"))
+                                    return
                                 root.editFrame = row
                                 root.editColumn = column
                                 analogValue.value = value
@@ -961,12 +1219,10 @@ ApplicationWindow {
                     function onStateChanged() {
                         if (!root.skipSettingsUserSet)
                             root.skipSettings = root.state.skipSettings === true
-                        const frame = root.state.frame ?? -1
-                        if (frame !== root.lastObservedFrame) {
-                            root.lastObservedFrame = frame
-                            if (!root.disableAutoScroll && frame >= 0)
-                                table.positionViewAtRow(frame, TableView.Contain)
-                        }
+                        const seeking = (root.state.seekFrame ?? 0) > 0 || root.state.loadingSavestate === true
+                        if (table.seeking && !seeking)
+                            table.following = false
+                        table.seeking = seeking
                     }
                 }
 
@@ -977,9 +1233,19 @@ ApplicationWindow {
                     Label {
                         height: 36
                         verticalAlignment: Text.AlignVCenter
-                        text: root.selectedFrame < 0
-                              ? qsTr("No frame selected")
-                              : qsTr("1 frame selected")
+                        text: root.state.loadingSavestate ? qsTr("Loading savestate")
+                            : (root.state.seekFrame ?? 0) > 0 ? qsTr("Seeking to frame %1").arg(root.state.seekFrame)
+                            : root.selectedCount === 0 ? qsTr("No frame selected")
+                            : root.selectedCount === 1 ? qsTr("1 frame selected")
+                            : qsTr("%1 frames selected").arg(root.selectedCount)
+                    }
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        visible: table.seeking
+                        indeterminate: root.state.loadingSavestate === true
+                        from: root.state.seekStartFrame ?? 0
+                        to: Math.max(from + 1, root.state.seekFrame ?? 0)
+                        value: Math.max(from, Math.min(to, root.playheadFrame))
                     }
                     Item { Layout.fillWidth: true }
                 }
@@ -989,10 +1255,8 @@ ApplicationWindow {
                     id: addColumnMenu
                     MenuItem {
                         text: qsTr("Add boolean input column")
-                        onTriggered: {
-                            backend.requestAvailableInputs()
-                            addColumnDialog.open()
-                        }
+                        enabled: root.hasMovie
+                        onTriggered: addKeyDialog.open()
                     }
                     MenuItem {
                         text: qsTr("Add analog input column")
@@ -1586,6 +1850,236 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: truncateMovieDialog
+        Material.roundedScale: Material.NotRounded
+        background: Rectangle { color: theme.surface }
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.50) }
+        objectName: "truncateMovieDialog"
+        title: qsTr("Truncate movie?")
+        modal: true
+        width: Math.min(480, root.width - 24)
+        anchors.centerIn: Overlay.overlay
+        property int frame: -1
+        property string targetMovie: ""
+        onOpened: {
+            targetMovie = root.state.moviePath ?? ""
+            truncateCancel.forceActiveFocus()
+        }
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Delete all inputs after frame %1?").arg(truncateMovieDialog.frame)
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SquareButton {
+                    id: truncateCancel
+                    text: qsTr("Cancel")
+                    onClicked: truncateMovieDialog.close()
+                }
+                SquareButton {
+                    text: qsTr("Truncate")
+                    enabled: root.hasMovie && (root.state.moviePath ?? "") === truncateMovieDialog.targetMovie
+                    onClicked: {
+                        backend.editFrames("truncate", truncateMovieDialog.frame, 1, "", undefined, [])
+                        truncateMovieDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: inputClipboardDialog
+        Material.roundedScale: Material.NotRounded
+        background: Rectangle { color: theme.surface }
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.50) }
+        objectName: "inputClipboardDialog"
+        title: qsTr("Input clipboard archive")
+        modal: true
+        width: Math.min(520, root.width - 24)
+        height: Math.min(400, root.height - 24)
+        anchors.centerIn: Overlay.overlay
+        property string selectedName: ""
+        readonly property var selectedClip: backend.inputClips.find(clip => clip.name === selectedName)
+        onOpened: {
+            selectedName = ""
+            archiveName.clear()
+        }
+
+        contentItem: ColumnLayout {
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: backend.inputClips
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: ListView.view.width
+                    implicitHeight: theme.controlHeight
+                    highlighted: inputClipboardDialog.selectedName === modelData.name
+                    text: modelData.name
+                    onClicked: inputClipboardDialog.selectedName = modelData.name
+                }
+                Label {
+                    anchors.centerIn: parent
+                    visible: parent.count === 0
+                    text: qsTr("No saved inputs")
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                SquareTextField {
+                    id: archiveName
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Archive name")
+                    Accessible.name: placeholderText
+                }
+                SquareButton {
+                    text: qsTr("Save clipboard as…")
+                    enabled: backend.inputClipboardAvailable && archiveName.text.trim().length > 0
+                    onClicked: {
+                        const name = archiveName.text.trim()
+                        if (backend.inputClips.some(clip => clip.name === name))
+                            archiveConfirm.ask(name, false)
+                        else if (backend.saveInputClip(name)) {
+                            inputClipboardDialog.selectedName = name
+                            archiveName.clear()
+                        }
+                    }
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                SquareButton {
+                    text: qsTr("Copy to clipboard")
+                    enabled: !!inputClipboardDialog.selectedClip
+                    onClicked: backend.copyInputClip(inputClipboardDialog.selectedName)
+                }
+                SquareButton {
+                    text: qsTr("Paste saved input")
+                    enabled: !!inputClipboardDialog.selectedClip && root.hasMovie && root.selectedCount > 0
+                    onClicked: {
+                        root.editFrames("paste", undefined, inputClipboardDialog.selectedClip.text)
+                        inputClipboardDialog.close()
+                    }
+                }
+                SquareButton {
+                    text: qsTr("Paste saved input and insert")
+                    enabled: !!inputClipboardDialog.selectedClip && root.hasMovie && root.selectedCount > 0
+                    onClicked: {
+                        root.editFrames("pasteInsert", undefined, inputClipboardDialog.selectedClip.text)
+                        inputClipboardDialog.close()
+                    }
+                }
+                SquareButton {
+                    text: qsTr("Remove")
+                    enabled: !!inputClipboardDialog.selectedClip
+                    onClicked: archiveConfirm.ask(inputClipboardDialog.selectedName, true)
+                }
+                SquareButton {
+                    text: qsTr("Close")
+                    onClicked: inputClipboardDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: archiveConfirm
+        Material.roundedScale: Material.NotRounded
+        background: Rectangle { color: theme.surface }
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.50) }
+        title: removing ? qsTr("Remove saved input?") : qsTr("Replace saved input?")
+        modal: true
+        width: Math.min(480, root.width - 24)
+        anchors.centerIn: Overlay.overlay
+        property bool removing: false
+        property string clipName: ""
+        function ask(name, remove) {
+            clipName = name
+            removing = remove
+            open()
+        }
+        onOpened: archiveCancel.forceActiveFocus()
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: archiveConfirm.removing ? qsTr("Remove the saved input “%1”?").arg(archiveConfirm.clipName)
+                                               : qsTr("Replace the saved input “%1”?").arg(archiveConfirm.clipName)
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SquareButton {
+                    id: archiveCancel
+                    text: qsTr("Cancel")
+                    onClicked: archiveConfirm.close()
+                }
+                SquareButton {
+                    text: qsTr("OK")
+                    enabled: archiveConfirm.removing || backend.inputClipboardAvailable
+                    onClicked: {
+                        const name = archiveConfirm.clipName
+                        const done = archiveConfirm.removing ? backend.removeInputClip(name) : backend.saveInputClip(name)
+                        if (done) {
+                            inputClipboardDialog.selectedName = archiveConfirm.removing ? "" : name
+                            archiveName.clear()
+                        }
+                        archiveConfirm.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: addKeyDialog
+        Material.roundedScale: Material.NotRounded
+        background: Rectangle { color: theme.surface }
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.50) }
+        objectName: "addKeyDialog"
+        title: qsTr("Add boolean input column")
+        modal: true
+        width: Math.min(480, root.width - 24)
+        anchors.centerIn: Overlay.overlay
+        onOpened: keyCapture.forceActiveFocus()
+        contentItem: ColumnLayout {
+            Label {
+                id: keyCapture
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Press a key to add an input column")
+                Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Escape)
+                        return
+                    event.accepted = true
+                    if (!event.isAutoRepeat && backend.addInputKey(event.key, 0, event.text))
+                        addKeyDialog.close()
+                }
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SquareButton {
+                    text: qsTr("Inputs")
+                    onClicked: {
+                        addKeyDialog.close()
+                        backend.requestAvailableInputs()
+                        addColumnDialog.open()
+                    }
+                }
+                SquareButton {
+                    text: qsTr("Cancel")
+                    onClicked: addKeyDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
         Material.roundedScale: Material.NotRounded
         id: insertFramesDialog
         title: qsTr("Insert # frames")
@@ -1679,9 +2173,7 @@ ApplicationWindow {
                 SquareButton {
                     text: qsTr("OK")
                     onClicked: {
-                        backend.inputModel.setData(
-                            backend.inputModel.index(root.editFrame, root.editColumn),
-                            analogValue.value)
+                        backend.paintInput(root.editFrame, root.editFrame, root.editColumn, analogValue.value)
                         analogValueDialog.close()
                     }
                 }

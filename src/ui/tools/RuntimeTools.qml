@@ -18,9 +18,9 @@ Item {
         if (!initialized || online)
             return
         ++connectionEpoch
-        gameInformation.reset()
-        luaConsole.reset()
-        timeTrace.reset()
+        gameInformation.resetSession()
+        luaConsole.resetSession()
+        timeTrace.resetSession()
     }
     Component.onCompleted: initialized = true
 
@@ -202,7 +202,7 @@ Item {
         property string outputSequence: "0"
         property string outputGeneration: ""
 
-        function reset() {
+        function resetSession() {
             scripts.reset()
             outputLines.clear()
             selectedPaths = []
@@ -412,7 +412,7 @@ Item {
             backtrace = ""
         }
 
-        function reset() {
+        function resetSession() {
             calls.reset()
             clearSelection()
             submitting = false
@@ -539,7 +539,7 @@ Item {
         property bool loading: false
         property string error: ""
 
-        function reset() {
+        function resetSession() {
             info = ({})
             loading = false
             error = ""

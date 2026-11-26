@@ -15,6 +15,7 @@ class InputModel : public QAbstractTableModel
 public:
     enum Roles {
         ValueRole = Qt::UserRole + 1,
+        RecordedRole,
     };
 
     explicit InputModel(QObject *parent = nullptr);
@@ -24,16 +25,15 @@ public:
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
     Qt::ItemFlags flags(const QModelIndex &index) const override;
-    bool setData(const QModelIndex &index, const QVariant &value, int role = Qt::EditRole) override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void applyMeta(int frameCount, const QVariantList &columns);
+    bool applyMeta(int frameCount, const QVariantList &columns, bool growing);
     void applyRows(int start, const QVariantList &rows);
     void clear();
 
     int frameCount() const { return m_frameCount; }
     Q_INVOKABLE int columnType(int column) const;
-    int columnWhich(int column) const;
+    Q_INVOKABLE int columnWhich(int column) const;
     Q_INVOKABLE QString columnName(int column) const;
     int valueAt(int frame, int column) const;
     bool columnLocked(int column) const;
@@ -41,9 +41,6 @@ public:
     Q_INVOKABLE int frames() const { return m_frameCount; }
     Q_INVOKABLE bool columnFlag(int column, const QString &flag) const;
     Q_INVOKABLE void setColumnFlag(int column, const QString &flag, bool on);
-
-signals:
-    void inputEdited(int frame, int column, int value);
 
 private:
     struct Column {
@@ -54,11 +51,19 @@ private:
         bool locked = false;
         bool autohold = false;
         bool autofire = false;
+        bool operator==(const Column &other) const
+        {
+            return name == other.name && displayName == other.displayName && type == other.type
+                && which == other.which && locked == other.locked && autohold == other.autohold
+                && autofire == other.autofire;
+        }
     };
 
     QVector<Column> m_columns;
     QVector<QVector<int>> m_rows;
     int m_frameCount = 0;
+    static constexpr int ExtraRows = 10;
+    bool m_hasMovie = false;
 };
 
 #endif

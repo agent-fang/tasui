@@ -9,7 +9,7 @@ InputModel::InputModel(QObject *parent)
 
 int InputModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : m_frameCount;
+    return parent.isValid() || !m_hasMovie ? 0 : m_frameCount + ExtraRows;
 }
 
 int InputModel::columnCount(const QModelIndex &parent) const
@@ -19,14 +19,16 @@ int InputModel::columnCount(const QModelIndex &parent) const
 
 QVariant InputModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() >= m_frameCount)
+    if (!index.isValid())
         return {};
 
     const int row = index.row();
     const int column = index.column();
+    if (role == RecordedRole)
+        return row < m_frameCount;
     if (column >= m_columns.size() + 2)
         return {};
-    const int value = column == 0 ? m_rows.value(row).value(1, -1)
+    const int value = column == 0 ? (row < m_frameCount ? m_rows.at(row).value(1, -1) : -1)
                                   : (column == 1 ? row : valueAt(row, column));
 
     if (role == Qt::DisplayRole)
@@ -55,30 +57,11 @@ QVariant InputModel::headerData(int section, Qt::Orientation orientation, int ro
 
 Qt::ItemFlags InputModel::flags(const QModelIndex &index) const
 {
-    if (!index.isValid() || index.column() < 2)
+    if (!index.isValid() || index.column() < 2 || index.row() >= m_frameCount)
         return Qt::ItemIsSelectable | Qt::ItemIsEnabled;
     if (columnLocked(index.column()))
         return Qt::ItemIsSelectable;
     return Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable;
-}
-
-bool InputModel::setData(const QModelIndex &index, const QVariant &value, int role)
-{
-    if (role != Qt::EditRole || !index.isValid() || index.column() < 2)
-        return false;
-    if (columnLocked(index.column()) || index.row() >= m_frameCount)
-        return false;
-
-    const int column = index.column(); // display column, input data is stored at the same index
-    const int inputColumn = column - 2;
-    const int newValue = value.toInt();
-    if (m_rows[index.row()].value(column) == newValue)
-        return false;
-
-    m_rows[index.row()][column] = newValue;
-    emit dataChanged(index, index, {Qt::DisplayRole, ValueRole});
-    emit inputEdited(index.row(), inputColumn, newValue);
-    return true;
 }
 
 QHash<int, QByteArray> InputModel::roleNames() const
@@ -86,14 +69,14 @@ QHash<int, QByteArray> InputModel::roleNames() const
     return {
         {Qt::DisplayRole, "display"},
         {ValueRole, "value"},
+        {RecordedRole, "recorded"},
     };
 }
 
-void InputModel::applyMeta(int frameCount, const QVariantList &columns)
+bool InputModel::applyMeta(int frameCount, const QVariantList &columns, bool growing)
 {
-    beginResetModel();
-    m_frameCount = frameCount;
-    m_columns.clear();
+    QVector<Column> newColumns;
+    newColumns.reserve(columns.size());
     for (const QVariant &entry : columns) {
         const QVariantMap map = entry.toMap();
         Column column;
@@ -107,15 +90,31 @@ void InputModel::applyMeta(int frameCount, const QVariantList &columns)
         column.locked = map.value("locked").toBool();
         column.autohold = map.value("autohold").toBool();
         column.autofire = map.value("autofire").toBool();
-        m_columns.append(column);
+        newColumns.append(std::move(column));
     }
+    if (growing && m_hasMovie && frameCount >= m_frameCount && newColumns == m_columns) {
+        const int previous = m_frameCount;
+        const int added = frameCount - previous;
+        if (added == 0)
+            return true;
+        const int oldRows = rowCount();
+        beginInsertRows({}, oldRows, oldRows + added - 1);
+        m_rows.resize(frameCount);
+        m_frameCount = frameCount;
+        endInsertRows();
+        emit dataChanged(index(previous, 0), index(qMin(frameCount, oldRows) - 1, columnCount() - 1),
+                         {RecordedRole});
+        return true;
+    }
+
+    beginResetModel();
+    m_hasMovie = true;
+    m_frameCount = frameCount;
+    m_columns = std::move(newColumns);
+    m_rows.clear();
     m_rows.resize(frameCount);
-    for (int i = 0; i < m_rows.size(); i++) {
-        m_rows[i].assign(m_columns.size() + 2, 0);
-        m_rows[i][0] = i;
-        m_rows[i][1] = -1;
-    }
     endResetModel();
+    return false;
 }
 
 void InputModel::applyRows(int start, const QVariantList &rows)
@@ -145,7 +144,12 @@ void InputModel::applyRows(int start, const QVariantList &rows)
 
 void InputModel::clear()
 {
-    applyMeta(0, {});
+    beginResetModel();
+    m_hasMovie = false;
+    m_frameCount = 0;
+    m_rows.clear();
+    m_columns.clear();
+    endResetModel();
 }
 
 int InputModel::columnType(int column) const

@@ -2328,6 +2328,34 @@ By default, when enabled, the value is set to 100. If you are still having occas
         <message><source>The movie file %1 does exist. Do you want to overwrite it?</source><translation>影片文件 %1 已存在。要覆盖它吗？</translation></message>
     </context>
     <context>
+        <name>Main</name>
+        <message><source>Truncate movie?</source><translation>截断影片？</translation></message>
+        <message><source>Delete all inputs after frame %1?</source><translation>删除第 %1 帧之后的所有输入？</translation></message>
+        <message><source>Input clipboard archive</source><translation>输入剪贴板归档</translation></message>
+        <message><source>Save clipboard as…</source><translation>将剪贴板另存为…</translation></message>
+        <message><source>Archive name</source><translation>归档名称</translation></message>
+        <message><source>Replace saved input?</source><translation>替换已保存的输入？</translation></message>
+        <message><source>Replace the saved input “%1”?</source><translation>替换已保存的输入“%1”？</translation></message>
+        <message><source>Remove saved input?</source><translation>移除已保存的输入？</translation></message>
+        <message><source>Remove the saved input “%1”?</source><translation>移除已保存的输入“%1”？</translation></message>
+        <message><source>Paste saved input</source><translation>粘贴已保存的输入</translation></message>
+        <message><source>Paste saved input and insert</source><translation>插入已保存的输入</translation></message>
+        <message><source>Copy to clipboard</source><translation>复制到剪贴板</translation></message>
+        <message><source>No saved inputs</source><translation>没有已保存的输入</translation></message>
+        <message><source>Press a key to add an input column</source><translation>按键以添加输入列</translation></message>
+        <message><source>Loading savestate</source><translation>正在加载即时存档</translation></message>
+        <message><source>Seeking to frame %1</source><translation>正在定位至第 %1 帧</translation></message>
+        <message><source>%1 frames selected</source><translation>已选择 %1 帧</translation></message>
+    </context>
+    <context>
+        <name>Backend</name>
+        <message><source>Could not save the input clipboard archive to %1.</source><translation>无法将输入剪贴板归档保存到 %1。</translation></message>
+        <message><source>Enter a name for the saved input.</source><translation>请输入要保存的输入的名称。</translation></message>
+        <message><source>The system clipboard has no text to save.</source><translation>系统剪贴板中没有可保存的文本。</translation></message>
+        <message><source>Saved input “%1” was not found.</source><translation>找不到已保存的输入“%1”。</translation></message>
+        <message><source>The system clipboard is unavailable.</source><translation>系统剪贴板不可用。</translation></message>
+    </context>
+    <context>
         <name>NativeDisplay</name>
         <message><source>--- start ---</source><translation>--- 开始 ---</translation></message>
         <message><source>AE</source><translation>Æ</translation></message>

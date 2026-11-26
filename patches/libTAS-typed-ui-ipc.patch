@@ -532,7 +532,7 @@ index 716b10b..423b61c 100644
 +    return (command.startsWith("editor.") && command != "editor.setVisible")
 +        || command.startsWith("movie.") || command.startsWith("markers.")
 +        || command == "inputs.meta" || command == "inputs.range" || command == "inputs.set"
-+        || command == "inputs.addColumn" || command == "inputs.flag";
++        || command == "inputs.addColumn" || command == "inputs.addKey" || command == "inputs.flag";
 +}
 +
  IpcServer::IpcServer(Context *c, MainWindow *mw, const std::string &path)
@@ -1168,7 +1168,7 @@ index 716b10b..423b61c 100644
      }
 -    else if (cmd == "inputs.remove") {
 -        result = handleInputRemove(request);
-+    else if (cmd.startsWith("editor.")) {
++    else if (cmd.startsWith("editor.") || cmd == "inputs.addKey") {
 +        result = handleEditor(cmd, request);
      }
      else if (cmd == "markers.list") {
@@ -1188,7 +1188,7 @@ index 716b10b..423b61c 100644
      }
      else {
          throw std::runtime_error("unknown command: " + cmd.toStdString());
-@@ -515,14 +979,33 @@ QJsonObject IpcServer::handleState()
+@@ -515,14 +979,36 @@ QJsonObject IpcServer::handleState()
  
      QJsonObject state;
      state["status"] = static_cast<int>(context->status);
@@ -1198,6 +1198,9 @@ index 716b10b..423b61c 100644
 +    state["muteAudio"] = context->config.sc.audio_mute;
 +    state["gameWindowId"] = static_cast<int>(context->game_window);
      state["frame"] = static_cast<double>(context->framecount);
++    state["seekFrame"] = static_cast<double>(context->seek_frame);
++    state["loadingSavestate"] = context->loading_savestate.load();
++    state["rootFrame"] = static_cast<double>(SaveStateList::rootStateFramecount());
      state["paused"] = !context->config.sc.running;
      state["fastforward"] = context->config.sc.fastforward;
 +    state["speedDivisor"] = context->config.sc.speed_divisor;
@@ -1239,36 +1242,79 @@ index 716b10b..423b61c 100644
      return state;
  }
  
-@@ -750,6 +1244,8 @@ QJsonObject IpcServer::handleInputSet(const QJsonObject &request)
+@@ -750,6 +1247,12 @@ QJsonObject IpcServer::handleInputSet(const QJsonObject &request)
      const int value = request.value("value").toInt(0);
-     if (frame < 0 || static_cast<uint64_t>(frame) >= movie.inputs->nbFrames())
+-    if (frame < 0 || static_cast<uint64_t>(frame) >= movie.inputs->nbFrames())
++    const qint64 last = intValue(request, "last", frame);
++    const qint64 alternateFrom = intValue(request, "alternateFrom", -1);
++    const auto movieFrames = movie.inputs->nbFrames();
++    if (frame < 0 || last < frame || last >= std::numeric_limits<int>::max()
++        || static_cast<uint64_t>(last) >= movieFrames + (request.contains("last") ? 10 : 0))
          throw std::runtime_error("frame out of range");
-+    if (!movie.inputs->getInputs(static_cast<uint64_t>(frame)).events.empty())
-+        throw std::runtime_error("Edit frame events to modify this row");
++    if (alternateFrom != -1 && (alternateFrom < frame || alternateFrom > last))
++        throw std::runtime_error("invalid autofire start frame");
      if (column < 0 || static_cast<size_t>(column) >= movie.editor->input_set.size())
          throw std::runtime_error("column out of range");
  
-@@ -759,7 +1255,8 @@ QJsonObject IpcServer::handleInputSet(const QJsonObject &request)
+@@ -759,73 +1262,58 @@ QJsonObject IpcServer::handleInputSet(const QJsonObject &request)
  
++    if (request.contains("type")
++        && (request.value("type").toInt(-1) != si.type
++            || intValue(request, "which", -1) != si.which))
++        throw std::runtime_error("input column changed");
++    if ((!si.isAnalog() && value != 0 && value != 1)
++        || (alternateFrom >= 0 && (si.isAnalog() || value != 1)))
++        throw std::runtime_error("invalid input value");
++    uint64_t first = static_cast<uint64_t>(frame);
++    const bool needsRewind = first < context->framecount;
++    if (needsRewind && context->hotkey_pressed_queue.empty()
++        && SaveStateList::nearestState(first, &movie) == -1) {
++        const auto root = SaveStateList::rootStateFramecount();
++        if (!request.contains("last") || root <= first || root > static_cast<uint64_t>(last))
++            throw std::runtime_error("no savestate before that frame");
++        first = root;
++    }
++    for (auto row = first; row <= static_cast<uint64_t>(last) && row < movieFrames; ++row) {
++        if (!movie.inputs->getInputs(row).events.empty())
++            throw std::runtime_error("Edit frame events to modify this row");
++    }
++
      /* Editing a past frame must rewind the game first, as the native editor
       * does, otherwise recorded state and movie diverge. */
 -    if (static_cast<uint64_t>(frame) < context->framecount) {
-+    const bool needsRewind = static_cast<uint64_t>(frame) < context->framecount;
 +    if (needsRewind) {
-         if (!seekTo(static_cast<uint64_t>(frame), false))
+-        if (!seekTo(static_cast<uint64_t>(frame), false))
++        if (!seekTo(first, false))
              throw std::runtime_error("no savestate before that frame");
      }
-@@ -769,8 +1266,7 @@ QJsonObject IpcServer::handleInputSet(const QJsonObject &request)
-     }
+-    if (context->seek_frame && !context->config.editor_rewind_seek &&
+-        static_cast<uint64_t>(frame) < context->seek_frame) {
+-        context->seek_frame = static_cast<uint64_t>(frame);
+-    }
  
-     movie.inputs->paintInput(si, value, static_cast<int>(frame), static_cast<int>(frame));
++    if (context->seek_frame && !context->config.editor_rewind_seek && first < context->seek_frame)
++        context->seek_frame = first;
+-    movie.inputs->paintInput(si, value, static_cast<int>(frame), static_cast<int>(frame));
 -    /* With no game thread running, nobody else drains the edit queue. */
 -    if (context->status == Context::INACTIVE)
++    if (static_cast<uint64_t>(last) >= movieFrames)
++        movie.inputs->insertInputsBefore(movieFrames, static_cast<int>(last + 1 - movieFrames));
++    if (alternateFrom >= 0) {
++        std::vector<int> values(static_cast<uint64_t>(last) - first + 1);
++        for (size_t i = 0; i < values.size(); ++i)
++            values[i] = ((first + i) % 2 == static_cast<uint64_t>(alternateFrom) % 2) ? value : 0;
++        movie.inputs->paintInput(si, values, static_cast<int>(first));
++    } else {
++        movie.inputs->paintInput(si, value, static_cast<int>(first), static_cast<int>(last));
++    }
 +    if (!needsRewind || context->status == Context::INACTIVE)
          movie.inputs->processPendingActions();
  
      QJsonObject result;
-@@ -780,52 +1276,10 @@ QJsonObject IpcServer::handleInputSet(const QJsonObject &request)
+-    result["frame"] = static_cast<double>(frame);
++    result["frame"] = static_cast<double>(first);
+     result["column"] = column;
+     result["value"] = value;
      return result;
  }
  
@@ -9561,7 +9607,15 @@ diff --git a/src/program/Context.h b/src/program/Context.h
 index 236e2b0..a036555 100644
 --- a/src/program/Context.h
 +++ b/src/program/Context.h
-@@ -118,7 +118,7 @@ struct Context {
+@@ -31,6 +31,7 @@
+ #include <string>
+ #include <stdint.h>
+ #include <filesystem>
++#include <atomic>
+ 
+ struct Context {
+     /* Execution status */
+@@ -118,10 +119,11 @@ struct Context {
      ConcurrentQueue<HotKeyType> hotkey_released_queue;
  
      /* A frame number when the game pauses */
@@ -9570,10 +9624,28 @@ index 236e2b0..a036555 100644
  
      /* A frame number that we are seeking to */
      uint64_t seek_frame = 0;
++    std::atomic_bool loading_savestate{false};
+ 
+     /* Set when an external front-end shows its input editor. It has the same
+      * effect as the in-process editor window on input keeping and autohold. */
 diff --git a/src/program/GameEvents.cpp b/src/program/GameEvents.cpp
 index de13a9a..84a5c48 100644
 --- a/src/program/GameEvents.cpp
 +++ b/src/program/GameEvents.cpp
+@@ -203,6 +203,13 @@ bool GameEvents::processEvent(GameEvents::EventType type, const HotKey &hk)
+             /* Slot number */
+             int statei = hk.type - (load_branch?HOTKEY_LOADBRANCH1:HOTKEY_LOADSTATE1) + 1;
+ 
++            struct LoadingSavestate {
++                std::atomic_bool &flag;
++                explicit LoadingSavestate(std::atomic_bool &flag) : flag(flag) { flag = true; }
++                ~LoadingSavestate() { flag = false; }
++            };
++            const LoadingSavestate loading(context->loading_savestate);
++
+             /* Perform state loading */
+             int error = SaveStateList::load(statei, context, *movie, load_branch, inputEditor);
+ 
 @@ -311,29 +311,40 @@ bool GameEvents::processEvent(GameEvents::EventType type, const HotKey &hk)
  
          /* Start or stop a video encode */
@@ -10944,7 +11016,7 @@ new file mode 100644
 index 0000000..125f4c3
 --- /dev/null
 +++ b/src/program/IpcEditor.cpp
-@@ -0,0 +1,396 @@
+@@ -0,0 +1,581 @@
 +#include "IpcServer.h"
 +
 +#include "Context.h"
@@ -10957,10 +11029,12 @@ index 0000000..125f4c3
 +#include <QJsonArray>
 +#include <algorithm>
 +#include <cmath>
++#include <iterator>
 +#include <limits>
 +#include <set>
 +#include <sstream>
 +#include <stdexcept>
++#include <utility>
 +
 +namespace {
 +constexpr int maxEditFrames = 100000;
@@ -11096,6 +11170,25 @@ index 0000000..125f4c3
 +            context->config.save(context->gamepath);
 +        return result;
 +    }
++    if (cmd == "editor.key") {
++        const auto key = intValue(request, "keysym", -1);
++        const auto modifiers = intValue(request, "modifiers", -1);
++        constexpr keysym_t mask = XK_Shift_Flag | XK_Control_Flag | XK_Meta_Flag | XK_Alt_Flag;
++        const auto pressed = request.value("pressed");
++        if (key <= 0 || key > std::numeric_limits<int>::max()
++            || modifiers < 0 || (modifiers & ~static_cast<qint64>(mask)) || !pressed.isBool())
++            throw std::runtime_error("invalid editor key");
++        auto &mapping = *context->config.km;
++        const auto keysym = mapping.nativeToKeysym(static_cast<int>(key));
++        auto hotkey = mapping.hotkey_mapping.find(keysym | static_cast<keysym_t>(modifiers));
++        if (hotkey == mapping.hotkey_mapping.end())
++            hotkey = mapping.hotkey_mapping.find(keysym);
++        if (context->status != Context::ACTIVE || hotkey == mapping.hotkey_mapping.end())
++            return {{"handled", false}};
++        auto &queue = pressed.toBool() ? context->hotkey_pressed_queue : context->hotkey_released_queue;
++        queue.push(hotkey->second.type);
++        return {{"handled", true}};
++    }
 +
 +    MovieFile &movie = mainWindow->gameLoop->movie;
 +    if (!movie.available())
@@ -11103,6 +11196,30 @@ index 0000000..125f4c3
 +    auto &inputs = *movie.inputs;
 +    auto &editor = *movie.editor;
 +    auto &history = *movie.changelog;
++
++    if (cmd == "inputs.addKey") {
++        const auto key = intValue(request, "keysym", -1);
++        if (key <= 0 || key > std::numeric_limits<int>::max())
++            throw std::runtime_error("invalid keyboard input");
++        auto &mapping = *context->config.km;
++        auto keysym = mapping.nativeToKeysym(static_cast<int>(key));
++        if (const auto mapped = mapping.input_mapping.find(keysym); mapped != mapping.input_mapping.end())
++            keysym = mapped->second.which;
++        if (!keysym)
++            throw std::runtime_error("invalid keyboard input");
++        SingleInput input{SingleInput::IT_KEYBOARD, keysym, mapping.input_description(keysym)};
++        if (input.description.empty())
++            input.description = std::to_string(keysym);
++        refreshColumns();
++        if (std::find(editor.input_set.begin(), editor.input_set.end(), input) != editor.input_set.end())
++            throw std::runtime_error("input column already exists");
++        editor.input_set.push_back(std::move(input));
++        inputs.modifiedSinceLastSave = true;
++        inputs.modifiedSinceLastAutoSave = true;
++        metaFrames = UINT64_MAX;
++        return {{"column", static_cast<int>(editor.input_set.size() - 1)},
++                {"type", SingleInput::IT_KEYBOARD}, {"which", static_cast<double>(keysym)}};
++    }
 +
 +    if (cmd == "editor.changeLog.get") {
 +        QJsonArray actions{QJsonObject{{"source", QStringLiteral("--- start ---")}, {"args", QJsonArray{}}}};
@@ -11191,6 +11308,125 @@ index 0000000..125f4c3
 +
 +    if (cmd == "editor.frames") {
 +        const QString op = request.value("op").toString();
++        if (request.contains("ranges")) {
++            const auto selected = request.value("ranges");
++            const auto entries = selected.toArray();
++            if (entries.isEmpty() || entries.size() > maxEditFrames)
++                throw std::runtime_error("invalid editor frame ranges");
++
++            using Range = std::pair<uint64_t, int>;
++            std::vector<Range> ranges;
++            ranges.reserve(entries.size());
++            for (const auto &item : entries) {
++                const auto entry = item.toObject();
++                const int first = entry.value("first").toInt(-1);
++                const int count = entry.value("count").toInt(-1);
++                const bool singlePaste = entries.size() == 1 && count == 1 && (op == "paste" || op == "pasteInsert");
++                if (first < 0 || count < 1
++                    || static_cast<uint64_t>(first) + count > std::min<uint64_t>(movieFrames + (singlePaste ? 10 : 0), std::numeric_limits<int>::max()))
++                    throw std::runtime_error("invalid editor frame range");
++                ranges.emplace_back(first, count);
++            }
++            std::sort(ranges.begin(), ranges.end());
++            size_t merged = 0;
++            for (const auto [first, count] : ranges) {
++                if (merged && first <= ranges[merged - 1].first + ranges[merged - 1].second) {
++                    auto &[start, length] = ranges[merged - 1];
++                    length = std::max<uint64_t>(start + length, first + count) - start;
++                } else {
++                    ranges[merged++] = {first, count};
++                }
++            }
++            ranges.resize(merged);
++            int count = 0;
++            for (const auto &range : ranges)
++                count += range.second;
++            const auto first = ranges.front().first;
++            QJsonObject result{{"first", static_cast<double>(first)}, {"count", count}};
++
++            if (op == "copy" || op == "cut") {
++                if (count > maxEditFrames)
++                    throw std::runtime_error("too many frames on the clipboard");
++                std::ostringstream stream;
++                for (const auto &[start, length] : ranges)
++                    inputs.copyInputs(start, length, stream);
++                result["clipboard"] = QString::fromStdString(std::move(stream).str());
++                if (op == "copy")
++                    return result;
++            }
++
++            std::vector<AllInputs> clipboard;
++            if (op == "paste" || op == "pasteInsert")
++                clipboard = parseClipboard(request.value("clipboard").toString());
++            else if (op != "cut" && op != "remove" && op != "clear" && op != "duplicate")
++                throw std::runtime_error("operation does not support editor frame ranges");
++            if ((op == "duplicate" || op == "paste") && count > maxEditFrames)
++                throw std::runtime_error("too many frames in one edit");
++
++            const uint64_t position = std::min(movieFrames, first);
++            const uint64_t added = op == "duplicate" ? count
++                : op == "pasteInsert" ? clipboard.size() + first - position
++                : (op == "paste" && count == 1 && first + clipboard.size() > movieFrames)
++                    ? first + clipboard.size() - movieFrames : 0;
++            if (movieFrames + added > static_cast<uint64_t>(std::numeric_limits<int>::max()))
++                throw std::runtime_error("movie frame limit exceeded");
++            auto *markers = context->config.editor_move_marker ? &editor : nullptr;
++            if (markers && added && (op == "duplicate" || op == "pasteInsert") && !editor.markers.empty()) {
++                const auto last = editor.markers.rbegin()->first;
++                if (last >= static_cast<int64_t>(position)
++                    && static_cast<uint64_t>(last) + added > std::numeric_limits<int>::max())
++                    throw std::runtime_error("moving markers would exceed the frame limit");
++            }
++
++            const bool rewinding = first < context->framecount;
++            if (rewinding && (context->status != Context::ACTIVE || !context->game_window
++                || context->config.sc.av_dumping || !context->hotkey_pressed_queue.empty()
++                || !seekTo(first, false)))
++                throw std::runtime_error("no available rewind before that frame");
++            if (first > position) {
++                auto padding = blankFrames(first - position);
++                padding.insert(padding.end(), std::make_move_iterator(clipboard.begin()), std::make_move_iterator(clipboard.end()));
++                clipboard = std::move(padding);
++            }
++
++            if (op == "remove" || op == "cut") {
++                for (auto it = ranges.rbegin(); it != ranges.rend(); ++it)
++                    inputs.spliceInputs(it->first, it->second, {}, op == "remove" ? markers : nullptr,
++                                        QStringLiteral("Remove frames %1 - %2"));
++            } else if (op == "clear") {
++                for (const auto &[start, length] : ranges)
++                    inputs.clearInputs(static_cast<int>(start), static_cast<int>(start) + length - 1);
++            } else if (op == "duplicate" || op == "pasteInsert") {
++                if (op == "duplicate") {
++                    clipboard.reserve(count);
++                    for (const auto &[start, length] : ranges) {
++                        auto frames = inputs.copyInputs(start, length);
++                        clipboard.insert(clipboard.end(), std::make_move_iterator(frames.begin()),
++                                         std::make_move_iterator(frames.end()));
++                    }
++                }
++                result["count"] = static_cast<int>(clipboard.size());
++                inputs.spliceInputs(position, 0, std::move(clipboard), markers, QStringLiteral("Insert frames %1 - %2"));
++            } else if (count == 1) {
++                result["count"] = static_cast<int>(clipboard.size());
++                const auto overwritten = std::min<uint64_t>(movieFrames - position, clipboard.size());
++                inputs.spliceInputs(position, overwritten, std::move(clipboard), nullptr, QStringLiteral("Edit frames %1 - %2"));
++            } else {
++                for (const auto &[start, length] : ranges) {
++                    std::vector<AllInputs> replacement;
++                    replacement.reserve(length);
++                    for (int i = 0; i < length; ++i)
++                        replacement.push_back(clipboard[i % clipboard.size()]);
++                    inputs.spliceInputs(start, length, std::move(replacement), nullptr, QStringLiteral("Edit frames %1 - %2"));
++                }
++            }
++            if (!rewinding)
++                inputs.processPendingActions();
++            result["pending"] = rewinding;
++            metaFrames = UINT64_MAX;
++            return result;
++        }
++
 +        const int first = request.value("first").toInt(-1);
 +        const int count = request.value("count").toInt(-1);
 +        if (first < 0 || static_cast<uint64_t>(first) > movieFrames || count < 1)
@@ -11293,7 +11529,28 @@ index 0000000..125f4c3
 +        const size_t column = it - editor.input_set.begin();
 +        const QString op = request.value("op").toString();
 +        const uint64_t first = std::min(context->framecount, movieFrames);
-+        if (op == "rename") {
++        if (op == "move") {
++            const int destination = request.value("to").toInt(-1);
++            if (destination < 0 || static_cast<size_t>(destination) >= editor.input_set.size())
++                throw std::runtime_error("column destination out of range");
++            const size_t to = destination;
++            if (column != to) {
++                const auto moveColumn = [column, to](auto &list) {
++                    const auto begin = list.begin();
++                    if (column < to)
++                        std::rotate(begin + column, begin + column + 1, begin + to + 1);
++                    else
++                        std::rotate(begin + to, begin + column, begin + column + 1);
++                };
++                editor.autohold.resize(editor.input_set.size());
++                moveColumn(editor.autohold);
++                moveColumn(editor.input_set);
++                inputs.modifiedSinceLastSave = true;
++                inputs.modifiedSinceLastAutoSave = true;
++                metaFrames = UINT64_MAX;
++            }
++            return {{"type", input.type}, {"which", static_cast<double>(input.which)}, {"column", destination}};
++        } else if (op == "rename") {
 +            const QString label = request.value("label").toString();
 +            if (label.isEmpty())
 +                throw std::runtime_error("input column label is empty");

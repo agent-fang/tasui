@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QClipboard>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QVariantMap>
@@ -194,7 +195,7 @@ static bool settle(QQuickWindow *window)
     return ready;
 }
 
-static bool click(QQuickItem *item)
+static bool click(QQuickItem *item, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
 {
     if (!item || !item->isEnabled() || visibleRect(item).isEmpty())
         return false;
@@ -202,8 +203,8 @@ static bool click(QQuickItem *item)
     const QPointF position = visibleRect(item).center();
     const QPointF global = position + QPointF(window->position());
     QMouseEvent move(QEvent::MouseMove, position, position, global, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-    QMouseEvent press(QEvent::MouseButtonPress, position, position, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    QMouseEvent release(QEvent::MouseButtonRelease, position, position, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QMouseEvent press(QEvent::MouseButtonPress, position, position, global, Qt::LeftButton, Qt::LeftButton, modifiers);
+    QMouseEvent release(QEvent::MouseButtonRelease, position, position, global, Qt::LeftButton, Qt::NoButton, modifiers);
     QCoreApplication::sendEvent(window, &move);
     QCoreApplication::sendEvent(window, &press);
     QCoreApplication::sendEvent(window, &release);
@@ -338,6 +339,41 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
     if (!waitFor(readyTable) || !settle(window)) {
         fail("fixture", "did not receive typed input data and render its delegates");
     } else {
+        const auto frameCell = [&](int frame, int column) {
+            return findItem(table, [&](QQuickItem *item) {
+                return item->property("row") == QVariant(frame)
+                    && item->property("column") == QVariant(column) && !visibleRect(item).isEmpty();
+            });
+        };
+        const auto cellValue = [&](int row, int value) {
+            auto *cell = frameCell(row, 2);
+            return cell && cell->property("value").toInt() == value
+                && backend.inputModel()->valueAt(0, 3) == -1234;
+        };
+        if (!cellValue(0, 1) || !click(frameCell(0, 2)) || !waitFor([&] { return cellValue(0, 0); }))
+            fail("input paint", "click on a set boolean cell did not clear the value");
+        if (!click(frameCell(0, 2)) || !waitFor([&] { return cellValue(0, 1); }))
+            fail("input paint", "second click on an empty cell did not set the value");
+        auto *startCell = frameCell(0, 2);
+        auto *endCell = frameCell(1, 2);
+        if (!startCell || !endCell) {
+            fail("input paint", "drag endpoints are not visible");
+        } else {
+            const QPointF start = visibleRect(startCell).center();
+            const QPointF end = visibleRect(endCell).center();
+            QMouseEvent press(QEvent::MouseButtonPress, start, start + QPointF(window->position()),
+                              Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
+            QMouseEvent move(QEvent::MouseMove, end, end + QPointF(window->position()),
+                             Qt::NoButton, Qt::LeftButton, Qt::ControlModifier);
+            QMouseEvent release(QEvent::MouseButtonRelease, end, end + QPointF(window->position()),
+                                Qt::LeftButton, Qt::NoButton, Qt::ControlModifier);
+            QCoreApplication::sendEvent(window, &press);
+            QCoreApplication::sendEvent(window, &move);
+            QCoreApplication::sendEvent(window, &release);
+            if (!waitFor([&] { return cellValue(0, 1) && cellValue(1, 0)
+                                     && backend.inputModel()->valueAt(2, 2) == 1; }))
+                fail("input paint", "Ctrl-drag did not apply alternating inputs only within the stroke");
+        }
         if (wants("input-table-before"))
             capture("input-table-before");
         if (wants("input-table-after")) {
@@ -403,14 +439,73 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
         }
         // Frame Events is available only after a displayed frame has been selected.
         auto *cell = findItem(table, [](QQuickItem *item) {
-            return item->property("row") == QVariant(0) && item->property("column").toInt() >= 2
-                && item->property("isBoolean").isValid() && !item->property("plusColumn").toBool()
+            return item->property("row") == QVariant(0) && item->property("column") == QVariant(1)
                 && !visibleRect(item).isEmpty();
         });
         if (wants("input-events") && (!click(cell) || !waitFor([&] {
                 return window->property("selectedFrame").toInt() == 0;
             })))
             fail("input-events", "mouse click did not select fixture frame 0");
+
+        if (window->width() >= 786) {
+            const auto key = [&](int code, Qt::KeyboardModifiers mods) {
+                QKeyEvent press(QEvent::KeyPress, code, mods);
+                QKeyEvent release(QEvent::KeyRelease, code, mods);
+                QCoreApplication::sendEvent(window, &press);
+                QCoreApplication::sendEvent(window, &release);
+            };
+            auto *clipboard = QGuiApplication::clipboard();
+            if (!click(frameCell(2, 1), Qt::ControlModifier)
+                || !waitFor([&] { return window->property("selectedCount").toInt() == 2; })) {
+                fail("input clipboard", "Ctrl-click did not add a nonadjacent frame");
+            } else {
+                key(Qt::Key_C, Qt::ControlModifier);
+                if (!waitFor([&] { return clipboard->text() == "|K61|\n|K63|\n"; })) {
+                    fail("input clipboard", "Copy did not write just the selected frames to the system clipboard");
+                } else {
+                    const QString first = QStringLiteral("First stroke");
+                    const QString second = QStringLiteral("Second stroke");
+                    const bool wroteFirst = backend.saveInputClip(first);
+                    clipboard->setText(QStringLiteral("|K79|\n"));
+                    const bool wroteSecond = backend.saveInputClip(second);
+                    Backend reopened;
+                    if (!wroteFirst || !wroteSecond || !reopened.copyInputClip(first)
+                        || clipboard->text() != "|K61|\n|K63|\n" || !reopened.copyInputClip(second)
+                        || clipboard->text() != "|K79|\n")
+                        fail("input clipboard", "the two named clips did not survive reopening independently");
+                    reopened.removeInputClip(first);
+                    reopened.removeInputClip(second);
+                }
+            }
+            click(frameCell(0, 1));
+        }
+
+        auto *editorBar = namedItem(window, QLatin1String("editorMenuBar"));
+        auto *framesButton = findItem(editorBar, [](QQuickItem *item) {
+            auto *menu = objectProperty(item, "menu");
+            return item->inherits("QQuickMenuBarItem") && menu && menu->objectName() == "frameMenu";
+        });
+        auto *framesMenu = framesButton ? objectProperty(framesButton, "menu") : nullptr;
+        const auto menuItem = [&](const char *label) {
+            const QString translated = QCoreApplication::translate("Main", label);
+            return findItem(popupItem(framesMenu), [&](QQuickItem *item) {
+                return item->inherits("QQuickMenuItem") && item->property("text").toString() == translated;
+            });
+        };
+        auto *truncate = window->findChild<QObject *>("truncateMovieDialog");
+        if (!click(framesButton) || !waitFor([&] { return opened(framesMenu); })
+            || !click(menuItem("Truncate")) || !waitFor([&] { return opened(truncate); })) {
+            fail("input truncate", "action did not open a confirmation");
+        } else {
+            const auto *focus = window->activeFocusItem();
+            if (!focus || focus->property("text").toString() != QCoreApplication::translate("Main", "Cancel"))
+                fail("input truncate", "Cancel was not the default focused action");
+            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &escape);
+            if (!waitFor([&] { return !opened(truncate); }))
+                fail("input truncate", "Escape did not dismiss the confirmation");
+        }
+        closePopup(framesMenu);
 
         const QStringList settings{"runtime", "movie", "input", "audio", "video", "debug", "game-specific", "paths"};
         QStringList surfaces{"executable-options", "movie-settings", "annotations", "input-editor", "input-events",
@@ -483,6 +578,29 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
             for (auto *dialog : dialogs)
                 closePopup(dialog);
         }
+
+        const auto playheadVisible = [&](int frame, bool recorded) {
+            auto *current = frameCell(frame, 1);
+            auto *past = frameCell(frame - 1, 1);
+            return current && past && current->property("recorded").toBool() == recorded
+                && current->property("color") != past->property("color")
+                && current->property("current").toBool() && past->property("past").toBool();
+        };
+        table->setProperty("contentX", 0);
+        table->setProperty("contentY", 0);
+        settle(window);
+        backend.frameAdvance();
+        if (!waitFor([&] { return playheadVisible(47, true); }))
+            fail("input playhead", "recorded frame did not scroll into view with a distinct highlight");
+        backend.frameAdvance();
+        if (!waitFor([&] { return playheadVisible(48, false); }))
+            fail("input playhead", "advancing to the end did not highlight the next frame");
+        backend.frameAdvance();
+        if (!waitFor([&] {
+                return playheadVisible(122, false) && backend.inputModel()->valueAt(121, 3) == -1597
+                    && backend.inputModel()->valueAt(0, 3) == -1234;
+            }))
+            fail("input playhead", "growing the movie did not keep the playhead visible with its input history");
     }
 
     const QJsonObject data{{"width", window->width()}, {"height", window->height()},

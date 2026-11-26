@@ -334,7 +334,7 @@ def check(path, size=None):
     return not failures
 
 
-def fixture_result(request, game):
+def fixture_result(request, game, playhead, edits, revision):
     # Native SingleInput keyboard (X11 keysyms), and four controllers' six axes.
     keys = [dict(type=0, which=ord(key), description=key.upper(), defaultDescription=key.upper())
             for key in "abcdefghijklmnopqrstuvwxyz"]
@@ -342,7 +342,7 @@ def fixture_result(request, game):
     axes = [dict(type=16 + 2 * pad, which=index, description=f"Joy{pad + 1} {axis}")
             for pad in range(4) for index, axis in enumerate(("LX", "LY", "RX", "RY", "LT", "RT"))]
     columns = [column for pair in zip(keys, axes) for column in pair] + keys[len(axes):]
-    frames = 48
+    frames = max(48, playhead)
     command = request["cmd"]
     if command == "inputs.range":
         start = request["start"]
@@ -351,6 +351,9 @@ def fixture_result(request, game):
                              else (-1234 - row * 3 - index // 2 if column["which"] < 4
                                    else 1234 + row * 3 + index // 2)
                              for index, column in enumerate(columns))] for row in range(start, end)]
+        for row in rows:
+            if row[0] in edits:
+                row[2] = edits[row[0]]
         return {"rows": rows}
     if command == "editor.events.get":
         return {"frame": request["frame"], "events": [], "choices": {"0": keys}}
@@ -368,8 +371,10 @@ def fixture_result(request, game):
                        audioFrequency=48000, audioBitdepth=16, audioChannels=2, audioGain=1,
                        openalSoft=True, loggingCategories=[1] * 26, straceEvents="")
     return {
-        "state": {"status": 0, "frame": 0, "gamePath": game, "movieFrames": frames,
-                  "movieLoaded": True, "forceSoftwareRendering": False, "muteAudio": False},
+        "state": {"status": 2 if playhead >= 0 else 0, "frame": max(0, playhead),
+                  "paused": True, "gamePath": game, "movieFrames": frames, "movieLoaded": True,
+                  "editorRevision": revision,
+                  "forceSoftwareRendering": False, "muteAudio": False},
         "inputs.meta": {"frameCount": frames, "columns": columns},
         "inputs.available": {"inputs": columns},
         "inputs.mapping.get": {"groups": [[{"label": "Pause", "binding": "Pause", "bindingParts": ["Pause"]}],
@@ -400,13 +405,33 @@ def fixture_result(request, game):
 
 def serve_fixture(server, game):
     connection, _ = server.accept()
+    playhead = -1
+    edits = {}
+    revision = 0
     with connection, connection.makefile("rwb") as stream:
         try:
             for line in stream:
                 request = json.loads(line)
                 response = {"id": request["id"]}
                 try:
-                    response.update(ok=True, result=fixture_result(request, game))
+                    if request["cmd"] == "control.frameAdvance":
+                        playhead = {-1: 47, 47: 48, 48: 122}[playhead]
+                        response.update(ok=True, result={})
+                    elif request["cmd"] == "inputs.set":
+                        assert request["column"] == 0 and request["type"] == 0 and request["which"] == ord("a")
+                        alternate = request["alternateFrom"]
+                        for row in range(request["frame"], request["last"] + 1):
+                            edits[row] = request["value"] if alternate < 0 or (row - alternate) % 2 == 0 else 0
+                        revision += 1
+                        response.update(ok=True, result={})
+                    elif request["cmd"] == "editor.frames" and request["op"] == "copy":
+                        ranges = request.get("ranges") or [{"first": request["first"], "count": request["count"]}]
+                        rows = [row for span in ranges for row in range(span["first"], span["first"] + span["count"])]
+                        response.update(ok=True, result={"clipboard": "".join(f"|K{row + 97:x}|\n" for row in rows)})
+                    elif request["cmd"] == "editor.frames" and request["op"] == "truncate":
+                        response.update(ok=False, error="Fixture received an unexpected truncate")
+                    else:
+                        response.update(ok=True, result=fixture_result(request, game, playhead, edits, revision))
                 except KeyError:
                     response.update(ok=False, error=f"geometry fixture does not implement {request['cmd']}")
                 try:

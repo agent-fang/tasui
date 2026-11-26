@@ -18,8 +18,8 @@ int main(int argc, char *argv[])
     configureUi(app);
     Theme theme;
     TsTranslator translator;
-    QQmlApplicationEngine engine;
     Backend backend;
+    QQmlApplicationEngine engine;
     const auto args = app.arguments();
     if (args.size() > 1)
         backend.setInitialGame(args.at(1));
