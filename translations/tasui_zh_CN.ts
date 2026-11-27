@@ -2249,6 +2249,8 @@ By default, when enabled, the value is set to 100. If you are still having occas
         <message><source>Windows</source><translation>窗口</translation></message>
         <message><source>Wine</source><translation>Wine</translation></message>
         <message><source>Error</source><translation>错误</translation></message>
+        <message><source>Messages</source><translation>消息</translation></message>
+        <message><source>Dismiss</source><translation>忽略此提示</translation></message>
         <message><source>Fatal</source><translation>致命</translation></message>
         <message><source>Info</source><translation>信息</translation></message>
         <message><source>Stack</source><translation>堆栈</translation></message>
@@ -2329,6 +2331,7 @@ By default, when enabled, the value is set to 100. If you are still having occas
     </context>
     <context>
         <name>Main</name>
+        <message><source>Preview aspect ratio</source><translation>预览宽高比</translation></message>
         <message><source>Truncate movie?</source><translation>截断影片？</translation></message>
         <message><source>Delete all inputs after frame %1?</source><translation>删除第 %1 帧之后的所有输入？</translation></message>
         <message><source>Input clipboard archive</source><translation>输入剪贴板归档</translation></message>

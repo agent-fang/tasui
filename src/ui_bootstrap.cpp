@@ -39,10 +39,12 @@ bool loadUi(QGuiApplication &app, QQmlApplicationEngine &engine, Backend &backen
     const int minimumHeight = qMin(420, available.height());
     context->setContextProperty("minimumWindowWidth", minimumWidth);
     context->setContextProperty("minimumWindowHeight", minimumHeight);
-    context->setContextProperty("startupWidth", !initialSize.isEmpty() ? initialSize.width()
-        : qMax(minimumWidth, qMin(1600, available.width() * 9 / 10)));
-    context->setContextProperty("startupHeight", !initialSize.isEmpty() ? initialSize.height()
-        : qMax(minimumHeight, qMin(1000, available.height() * 9 / 10)));
+    const QSize designSize(1920, 1080);
+    const QSize startupSize = !initialSize.isEmpty() ? initialSize
+        : (available.width() >= designSize.width() && available.height() >= designSize.height()
+            ? designSize : designSize.scaled(available, Qt::KeepAspectRatio));
+    context->setContextProperty("startupWidth", startupSize.width());
+    context->setContextProperty("startupHeight", startupSize.height());
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     return !engine.rootObjects().isEmpty();
 }

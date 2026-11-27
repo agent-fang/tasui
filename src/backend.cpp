@@ -718,6 +718,15 @@ void Backend::handleLine(const QByteArray &line)
         emit alertChanged();
         return;
     }
+    if (event == QStringLiteral("paused")) {
+        const auto paused = response.value(QStringLiteral("paused"));
+        const auto key = QStringLiteral("paused");
+        if (paused.isBool() && m_state.value(key) != paused.toBool()) {
+            m_state.insert(key, paused.toBool());
+            emit stateChanged();
+        }
+        return;
+    }
 
     const int id = response.value(QStringLiteral("id")).toInt(-1);
     if (id <= 0)
@@ -953,6 +962,7 @@ void Backend::openMovie(const QString &path)
         if (!response.value(QStringLiteral("ok")).toBool())
             return;
         rememberPath(QStringLiteral("movie"), path);
+        m_inputModel->clear();
         emit movieOpened(path);
         refreshEditorData();
         pollState();
@@ -1293,7 +1303,8 @@ void Backend::syncInputs(bool growing)
         const int frames = result.value(QStringLiteral("frameCount")).toInt();
         const QJsonArray columns = result.value(QStringLiteral("columns")).toArray();
         m_lastFrameCount = frames;
-        if (!m_inputModel->applyMeta(frames, columns.toVariantList(), !m_inputMetaDirty))
+        const bool preservedRows = m_inputModel->applyMeta(frames, columns.toVariantList());
+        if (m_inputMetaDirty || !preservedRows)
             m_loadedInputFrames = 0;
         m_inputMetaDirty = false;
         fetchChunk(generation, m_loadedInputFrames, frames);

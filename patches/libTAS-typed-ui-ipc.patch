@@ -567,7 +567,7 @@ index 716b10b..423b61c 100644
  
      QObject::connect(mainWindow, &MainWindow::ipcAlert, this,
                       [this](const QString &text, bool question) {
-@@ -94,22 +149,32 @@ IpcServer::IpcServer(Context *c, MainWindow *mw, const std::string &path)
+@@ -94,22 +149,35 @@ IpcServer::IpcServer(Context *c, MainWindow *mw, const std::string &path)
          event["event"] = "alert";
          event["text"] = text;
          event["question"] = question;
@@ -584,6 +584,9 @@ index 716b10b..423b61c 100644
 +    connect(loop->gameEvents, &GameEvents::screenshotCompleted, this, [this](const QString &path, bool success) {
 +        screenshotPending = false;
 +        broadcastEvent({{"event", "screenshot"}, {"path", path}, {"ok", success}});
++    }, Qt::QueuedConnection);
++    connect(loop->gameEvents, &GameEvents::sharedConfigChanged, this, [this] {
++        broadcastEvent({{"event", "paused"}, {"paused", !context->config.sc.running}});
 +    }, Qt::QueuedConnection);
  
      listenNotifier = new QSocketNotifier(listenFd, QSocketNotifier::Read, this);

@@ -17,10 +17,43 @@ ApplicationWindow {
     height: startupHeight
     minimumWidth: minimumWindowWidth
     minimumHeight: minimumWindowHeight
-    readonly property bool stackedPanes: width < 786
+    // The compositor assigns the window bounds; scale only the content inside them.
+    readonly property real uiScale: Math.min(width / 1920, height / 1080)
+    readonly property real layoutWidth: width / uiScale
+    readonly property real layoutHeight: height / uiScale
+    property real previewAspect: 16 / 9
+    readonly property real previewWidthLimit: 2 * layoutWidth / 3
+    readonly property real previewHeightLimit: 2 * layoutHeight / 3
+    readonly property real defaultPreviewWidth: Math.min(previewWidthLimit, previewHeightLimit * previewAspect)
+
+    Overlay.overlay.transform: Scale { xScale: root.uiScale; yScale: root.uiScale }
+    // Qt also writes the overlay size during window relayout. Restore its design-space bounds afterward.
+    function sizeOverlay() {
+        const overlay = Overlay.overlay
+        if (overlay) {
+            overlay.width = layoutWidth
+            overlay.height = layoutHeight
+        }
+    }
+    Component.onCompleted: Qt.callLater(sizeOverlay)
+    onLayoutWidthChanged: Qt.callLater(sizeOverlay)
+    onLayoutHeightChanged: Qt.callLater(sizeOverlay)
+    Connections {
+        target: root.Overlay.overlay
+        function onWidthChanged() {
+            if (target.width !== root.layoutWidth)
+                Qt.callLater(root.sizeOverlay)
+        }
+        function onHeightChanged() {
+            if (target.height !== root.layoutHeight)
+                Qt.callLater(root.sizeOverlay)
+        }
+    }
     title: qsTr("libTAS modified")
     color: backend.previewPaired ? "transparent" : Material.background
     font.pixelSize: theme.fontSizeBody
+    readonly property string noticeText: [backend.alertText, backend.error]
+        .filter((text, index, messages) => text && messages.indexOf(text) === index).join("\n\n")
 
     Material.theme: Material.Dark
     Material.background: theme.background
@@ -306,15 +339,32 @@ ApplicationWindow {
         }
     }
 
-    footer: MainStatusBar {
-        objectName: "mainStatusBar"
-        sessionState: root.state
-        screenshotPath: root.lastScreenshot
+    footer: Item {
+        implicitHeight: statusBar.implicitHeight * root.uiScale
+        MainStatusBar {
+            id: statusBar
+            objectName: "mainStatusBar"
+            width: root.layoutWidth
+            scale: root.uiScale
+            transformOrigin: Item.TopLeft
+            sessionState: root.state
+            screenshotPath: root.lastScreenshot
+            hasNotices: root.noticeText.length > 0
+            onNoticesRequested: noticesDialog.open()
+        }
+    }
+
+    Item {
+        id: workspace
+        width: root.layoutWidth
+        height: parent.height / root.uiScale
+        scale: root.uiScale
+        transformOrigin: Item.TopLeft
     }
 
     SplitView {
+        parent: workspace
         anchors.fill: parent
-        orientation: root.stackedPanes ? Qt.Vertical : Qt.Horizontal
 
         handle: Rectangle {
             implicitWidth: 6
@@ -326,10 +376,8 @@ ApplicationWindow {
 
         /* 输入区：整列 */
         Rectangle {
-            SplitView.preferredWidth: Math.max(460, Math.min(root.width * 0.34, 640))
-            SplitView.minimumWidth: root.stackedPanes ? 0 : Math.min(460, root.width * 0.42)
-            SplitView.preferredHeight: root.height * 0.34
-            SplitView.minimumHeight: 140
+            SplitView.preferredWidth: Math.max(SplitView.minimumWidth, root.layoutWidth - root.defaultPreviewWidth - 6)
+            SplitView.minimumWidth: 300
             color: theme.background
             border.width: 0
 
@@ -751,6 +799,7 @@ ApplicationWindow {
                     }
 
                     Menu {
+                        objectName: "panelsMenu"
                         Material.roundedScale: Material.NotRounded
                         title: qsTr("Panels")
                         font.pixelSize: theme.fontSizeBody
@@ -761,6 +810,30 @@ ApplicationWindow {
                             onTriggered: root.markersPanelVisible = checked
                         }
                         MenuItem { text: qsTr("Change Log"); onTriggered: root.openSurface("movie-change-log") }
+                        Menu {
+                            id: previewAspectMenu
+                            objectName: "previewAspectMenu"
+                            title: qsTr("Preview aspect ratio")
+
+                            MenuItem {
+                                text: "16:9"
+                                checkable: true
+                                checked: root.previewAspect === 16 / 9
+                                onTriggered: root.previewAspect = 16 / 9
+                            }
+                            MenuItem {
+                                text: "16:10"
+                                checkable: true
+                                checked: root.previewAspect === 16 / 10
+                                onTriggered: root.previewAspect = 16 / 10
+                            }
+                            MenuItem {
+                                text: "4:3"
+                                checkable: true
+                                checked: root.previewAspect === 4 / 3
+                                onTriggered: root.previewAspect = 4 / 3
+                            }
+                        }
                     }
 
                     Menu {
@@ -822,7 +895,7 @@ ApplicationWindow {
                 Connections {
                     target: backend.inputModel
                     function onModelReset() {
-                        table.forceLayout()
+                        table.resetContentWidths()
                         table.strokeColumn = -1
                         Qt.callLater(table.followPlayhead)
                     }
@@ -833,31 +906,36 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     spacing: 0
 
-                    ColumnLayout {
+                    GridLayout {
+                        id: inputGrid
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        spacing: 0
+                        columnSpacing: 0
+                        rowSpacing: 0
 
                         HorizontalHeaderView {
                             id: header
                             objectName: "inputHeader"
+                            Layout.row: 0
+                            Layout.column: 0
                             Layout.fillWidth: true
                             Layout.preferredHeight: 26
                             syncView: table
+                            contentWidth: table.contentWidth
                             clip: true
                             delegate: Label {
                                 id: headerCell
                                 required property int column
                                 required property var display
                                 textFormat: Text.PlainText
-                                leftPadding: 6
-                                rightPadding: 6
+                                leftPadding: inputColumn ? 2 : 0
+                                rightPadding: leftPadding
                                 readonly property bool inputColumn: column >= 2 && column < backend.inputModel.plusColumn()
                                 readonly property bool analog: inputColumn && !table.booleanColumn(column)
                                 text: display ?? ""
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
+                                elide: Text.ElideNone
                                 font.pixelSize: theme.fontSizeBody
                                 TapHandler {
                                     acceptedButtons: Qt.RightButton
@@ -907,9 +985,9 @@ ApplicationWindow {
                                             return
                                         const delta = mapToItem(header, mouse.x, mouse.y).x - startX
                                         const widths = Object.assign({}, table.columnWidths)
-                                        widths[table.columnKey(headerCell.column)] = Math.max(30, startWidth + delta)
+                                        widths[table.columnKey(headerCell.column)] = startWidth + delta
                                         table.columnWidths = widths
-                                        table.forceLayout()
+                                        table.updateColumnLayout()
                                     }
                                 }
                             }
@@ -918,17 +996,78 @@ ApplicationWindow {
                 TableView {
                     id: table
                     objectName: "inputTable"
+                    Layout.row: 1
+                    Layout.column: 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     model: backend.inputModel
                     clip: true
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.horizontal: ScrollBar {
+                        id: inputHorizontalScrollBar
+                        objectName: "inputHorizontalScrollBar"
+                        parent: inputGrid
+                        Layout.row: 2
+                        Layout.column: 0
+                        Layout.fillWidth: true
+                        policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                    }
+                    ScrollBar.vertical: ScrollBar {
+                        objectName: "inputVerticalScrollBar"
+                        parent: inputGrid
+                        Layout.row: 1
+                        Layout.column: 1
+                        Layout.fillHeight: true
+                        policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        onPressedChanged: if (pressed) table.following = false
+                    }
+                    Component.onCompleted: resetContentWidths()
                     property bool following: true
                     property bool seeking: false
                     onMovementStarted: following = false
                     property bool rightActionTaken: false
                     property var columnWidths: ({})
+                    property var contentWidths: ({})
+                    FontMetrics {
+                        id: inputMetrics
+                        font.family: root.font.family
+                        font.pixelSize: theme.fontSizeBody
+                    }
+                    readonly property real frameWidth: Math.max(33.6,
+                        Math.ceil(inputMetrics.advanceWidth("8".repeat(String(Math.max(0, rows - 1)).length)) + 4))
+                    onFrameWidthChanged: Qt.callLater(updateColumnLayout)
+
+                    function resetContentWidths() {
+                        contentWidths = ({})
+                        const last = backend.inputModel.plusColumn()
+                        for (let column = 1; column <= last; ++column) {
+                            const label = backend.inputModel.headerData(column, Qt.Horizontal, Qt.DisplayRole) ?? ""
+                            fitColumn(column, inputMetrics.advanceWidth(label) + (column >= 2 && column < last ? 4 : 0))
+                        }
+                        Qt.callLater(updateColumnLayout)
+                    }
+
+                    function updateColumnLayout() {
+                        let width = 0
+                        const last = backend.inputModel.plusColumn()
+                        for (let column = 0; column <= last; ++column)
+                            width += columnWidthProvider(column)
+                        contentWidth = width
+                        forceLayout()
+                    }
+
+                    function fitColumn(column, width) {
+                        if (column < 0 || width <= 0)
+                            return
+                        const key = column === 0 || column === 1 || column === backend.inputModel.plusColumn()
+                            ? column : columnKey(column)
+                        const measured = Math.ceil(width)
+                        if (measured <= (contentWidths[key] ?? 0))
+                            return
+                        contentWidths[key] = measured
+                        Qt.callLater(updateColumnLayout)
+                    }
 
                     function columnKey(column) {
                         return backend.inputModel.columnType(column) + ":" + backend.inputModel.columnWhich(column)
@@ -1023,10 +1162,13 @@ ApplicationWindow {
                     }
 
                     columnWidthProvider: function(column) {
-                        if (column === 0) return 24
-                        if (column === 1) return 56
-                        if (column === backend.inputModel.plusColumn()) return 24
-                        return booleanColumn(column) ? 46 : (columnWidths[columnKey(column)] ?? 64)
+                        if (column === 0 || column === backend.inputModel.plusColumn())
+                            return Math.max(14.4, contentWidths[column] ?? 0)
+                        if (column === 1)
+                            return Math.max(frameWidth, contentWidths[column] ?? 0)
+                        const key = columnKey(column)
+                        return Math.max(booleanColumn(column) ? 27.6 : 38.4,
+                                        columnWidths[key] ?? 0, contentWidths[key] ?? 0)
                     }
                     rowHeightProvider: function(row) {
                         return 26
@@ -1039,6 +1181,8 @@ ApplicationWindow {
                     }
 
                     delegate: Rectangle {
+                        id: inputCellDelegate
+                        TableView.onReused: cellText.measureWidth()
                         required property int row
                         required property int column
                         required property int value
@@ -1063,7 +1207,14 @@ ApplicationWindow {
                         border.width: 0
 
                         Text {
+                            id: cellText
                             anchors.centerIn: parent
+                            function measureWidth() {
+                                if (text.length)
+                                    table.fitColumn(inputCellDelegate.column, implicitWidth + 4)
+                            }
+                            Component.onCompleted: measureWidth()
+                            onImplicitWidthChanged: measureWidth()
                             text: plusColumn
                                   ? ""
                                   : (column === 0
@@ -1343,61 +1494,103 @@ ApplicationWindow {
         SplitView {
             orientation: Qt.Vertical
             SplitView.fillWidth: true
-            SplitView.minimumWidth: root.stackedPanes ? 0 : Math.min(480, root.width * 0.57)
+            SplitView.minimumWidth: 480
             SplitView.fillHeight: true
             handle: Rectangle {
+                objectName: "gamePreviewSplitter"
                 implicitHeight: 6
                 border.width: 0
                 color: hover2.hovered ? theme.accent : (backend.previewPaired ? theme.background : "transparent")
                 HoverHandler { id: hover2 }
             }
 
-            Rectangle {
-                id: gamePreviewAnchor
-                objectName: "gamePreviewAnchor"
-                SplitView.preferredHeight: Math.min(parent.height * (root.stackedPanes ? 0.55 : 0.62),
-                    Math.max(SplitView.minimumHeight, parent.height - sessionContent.implicitHeight - 6))
-                SplitView.minimumHeight: Math.min(220, parent.height * 0.40)
-                color: backend.previewPaired ? "transparent" : "#000000"
-                border.width: 0
-                clip: true
-
-                // SplitView can move the anchor's ancestors without changing its local position.
-                readonly property rect windowRect: {
-                    if (!visible || !root.visible)
-                        return Qt.rect(0, 0, 0, 0)
-
-                    let x = 0
-                    let y = 0
-                    for (let item = gamePreviewAnchor; item; item = item.parent) {
-                        x += item.x
-                        y += item.y
-                    }
-                    const left = Math.round(x)
-                    const top = Math.round(y)
-                    return Qt.rect(left, top, Math.round(x + width) - left, Math.round(y + height) - top)
+            Item {
+                objectName: "gamePreviewPane"
+                SplitView.preferredHeight: heightLimit
+                SplitView.maximumHeight: heightLimit
+                SplitView.minimumHeight: Math.min(220, heightLimit)
+                readonly property real heightLimit: Math.max(0, Math.min(
+                    root.defaultPreviewWidth / root.previewAspect, parent.width / root.previewAspect,
+                    parent.height - sessionPane.SplitView.minimumHeight - 6))
+                // Hyprland draws the game beneath TasUI; paint only outside the preview opening.
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    width: gamePreviewAnchor.x
+                    height: parent.height
+                    color: theme.background
                 }
-                readonly property bool controlsActive: Overlay.overlay?.visible ?? false
-                function updatePlacement() {
-                    backend.setPreviewRect(windowRect, controlsActive)
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: parent.width - gamePreviewAnchor.x - gamePreviewAnchor.width
+                    height: parent.height
+                    color: theme.background
                 }
-                onWindowRectChanged: updatePlacement()
-                onControlsActiveChanged: updatePlacement()
-                Component.onCompleted: updatePlacement()
+                Rectangle {
+                    anchors.top: parent.top
+                    width: parent.width
+                    height: gamePreviewAnchor.y
+                    color: theme.background
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: parent.height - gamePreviewAnchor.y - gamePreviewAnchor.height
+                    color: theme.background
+                }
 
-                Label {
+                Rectangle {
+                    id: gamePreviewAnchor
+                    objectName: "gamePreviewAnchor"
                     anchors.centerIn: parent
-                    width: Math.max(0, parent.width - 24)
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    color: "#f7768e"
-                    visible: !backend.previewPaired && backend.previewError.length > 0
-                    text: backend.previewError
+                    width: Math.min(root.defaultPreviewWidth, parent.width, parent.height * root.previewAspect)
+                    anchors.alignWhenCentered: false
+                    height: width / root.previewAspect
+                    color: backend.previewPaired ? "transparent" : "#000000"
+                    border.width: 0
+                    clip: true
+
+                    // SplitView can move the anchor's ancestors without changing its local position.
+                    readonly property rect windowRect: {
+                        if (!visible || !root.visible)
+                            return Qt.rect(0, 0, 0, 0)
+
+                        let x = 0
+                        let y = 0
+                        for (let item = gamePreviewAnchor; item && item !== workspace; item = item.parent) {
+                            x += item.x
+                            y += item.y
+                        }
+                        const factor = root.uiScale
+                        const left = Math.round(x * factor)
+                        const top = Math.round(y * factor)
+                        return Qt.rect(left, top, Math.round((x + width) * factor) - left,
+                                       Math.round((y + height) * factor) - top)
+                    }
+                    readonly property bool controlsActive: Overlay.overlay?.visible ?? false
+                    function updatePlacement() {
+                        backend.setPreviewRect(windowRect, controlsActive)
+                    }
+                    onWindowRectChanged: updatePlacement()
+                    onControlsActiveChanged: updatePlacement()
+                    Component.onCompleted: updatePlacement()
+
+                    Label {
+                        anchors.centerIn: parent
+                        width: Math.max(0, parent.width - 24)
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        color: "#f7768e"
+                        visible: !backend.previewPaired && backend.previewError.length > 0
+                        text: backend.previewError
+                    }
                 }
             }
 
             Rectangle {
-                SplitView.minimumHeight: Math.min(320, parent.height * 0.45)
+                id: sessionPane
+                SplitView.minimumHeight: Math.min(240, parent.height / 3)
                 color: theme.background
                 border.width: 0
 
@@ -1408,6 +1601,7 @@ ApplicationWindow {
                     clip: true
                     contentWidth: availableWidth
                     contentHeight: sessionContent.implicitHeight
+                    ScrollBar.vertical.policy: contentHeight > availableHeight ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
 
                     ColumnLayout {
                         id: sessionContent
@@ -1508,82 +1702,6 @@ ApplicationWindow {
                             }
                         }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            visible: backend.alertText.length > 0
-                            implicitHeight: alertRow.implicitHeight + 20
-                            color: Qt.alpha("#f7768e", 0.14)
-                            border.width: 0
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                width: 3
-                                color: "#f7768e"
-                            }
-                            RowLayout {
-                                id: alertRow
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                anchors.leftMargin: 16
-                                spacing: 12
-                                Label {
-                                    text: qsTr("Error")
-                                    font.weight: Font.DemiBold
-                                    color: "#f7768e"
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    color: theme.foreground
-                                    text: backend.alertText
-                                    wrapMode: Text.Wrap
-                                }
-                                SquareButton {
-                                    text: qsTr("Close")
-                                    onClicked: backend.clearAlert()
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            visible: backend.error.length > 0
-                            implicitHeight: errorRow.implicitHeight + 20
-                            color: Qt.alpha("#f7768e", 0.14)
-                            border.width: 0
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                width: 3
-                                color: "#f7768e"
-                            }
-                            RowLayout {
-                                id: errorRow
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                anchors.leftMargin: 16
-                                spacing: 12
-                                Label {
-                                    text: qsTr("Error")
-                                    font.weight: Font.DemiBold
-                                    color: "#f7768e"
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    color: theme.foreground
-                                    text: backend.error
-                                    wrapMode: Text.Wrap
-                                }
-                            }
-                        }
-
                         GridLayout {
                             id: sessionForms
                             objectName: "sessionForms"
@@ -1591,7 +1709,7 @@ ApplicationWindow {
                             Layout.leftMargin: 10
                             Layout.rightMargin: 10
                             Layout.bottomMargin: 12
-                            columns: width >= 1000 ? 3 : (width >= 680 ? 2 : 1)
+                            columns: width >= 960 ? 3 : (width >= 640 ? 2 : 1)
                             columnSpacing: 16
                             rowSpacing: 12
 
@@ -1600,7 +1718,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 330
                                 Layout.alignment: Qt.AlignTop
-                                spacing: 8
+                                spacing: 6
 
                                 SectionLabel { text: qsTr("Game execution") }
 
@@ -1622,17 +1740,21 @@ ApplicationWindow {
                                     SquareButton { text: qsTr("Browse..."); enabled: root.canConfigureGame; onClicked: backend.browseGame() }
                                 }
 
-                                Label {
-                                    text: qsTr("Command-line options")
-                                    color: theme.muted
-                                    font.pixelSize: theme.fontSizeCaption
-                                }
-                                SquareTextField {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    text: root.gameArgs
-                                    enabled: root.canConfigureGame
-                                    onTextEdited: { root.argumentsEdited = true; root.gameArgs = text }
-                                    onEditingFinished: backend.saveGameArguments(root.gameArgs)
+                                    spacing: 8
+                                    Label {
+                                        text: qsTr("Command-line options")
+                                        color: theme.muted
+                                        font.pixelSize: theme.fontSizeCaption
+                                    }
+                                    SquareTextField {
+                                        Layout.fillWidth: true
+                                        text: root.gameArgs
+                                        enabled: root.canConfigureGame
+                                        onTextEdited: { root.argumentsEdited = true; root.gameArgs = text }
+                                        onEditingFinished: backend.saveGameArguments(root.gameArgs)
+                                    }
                                 }
                                 Label {
                                     Layout.fillWidth: true
@@ -1657,7 +1779,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 330
                                 Layout.alignment: Qt.AlignTop
-                                spacing: 8
+                                spacing: 6
 
                                 SectionLabel { text: qsTr("Movie recording") }
 
@@ -1709,15 +1831,19 @@ ApplicationWindow {
                                     }
                                 }
 
-                                Label {
-                                    text: qsTr("Authors:")
-                                    color: theme.muted
-                                    font.pixelSize: theme.fontSizeCaption
-                                }
-                                SquareTextField {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    text: root.author
-                                    onTextEdited: root.author = text
+                                    spacing: 8
+                                    Label {
+                                        text: qsTr("Authors:")
+                                        color: theme.muted
+                                        font.pixelSize: theme.fontSizeCaption
+                                    }
+                                    SquareTextField {
+                                        Layout.fillWidth: true
+                                        text: root.author
+                                        onTextEdited: root.author = text
+                                    }
                                 }
 
                                 Flow {
@@ -1734,7 +1860,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 330
                                 Layout.alignment: Qt.AlignTop
-                                spacing: 8
+                                spacing: 6
 
                                 SectionLabel { text: qsTr("General options") }
 
@@ -1822,11 +1948,56 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: noticesDialog
+        objectName: "noticesDialog"
+        Material.roundedScale: Material.NotRounded
+        title: qsTr("Messages")
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(560, root.layoutWidth - 24)
+        height: Math.min(implicitHeight, root.layoutHeight - 24)
+
+        contentItem: ScrollView {
+            id: noticeScroll
+            clip: true
+            implicitHeight: Math.min(320, noticeBody.implicitHeight)
+            contentWidth: availableWidth
+            contentHeight: noticeBody.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+            Label {
+                id: noticeBody
+                width: noticeScroll.availableWidth
+                text: root.noticeText
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+        }
+
+        footer: RowLayout {
+            Item { Layout.fillWidth: true }
+            SquareButton {
+                text: qsTr("Dismiss")
+                visible: backend.alertText.length > 0
+                onClicked: {
+                    backend.clearAlert()
+                    if (!root.noticeText)
+                        noticesDialog.close()
+                }
+            }
+            SquareButton {
+                text: qsTr("Close")
+                onClicked: noticesDialog.close()
+            }
+        }
+    }
+
+    Dialog {
         Material.roundedScale: Material.NotRounded
         id: forceStopDialog
         title: qsTr("Force stop game")
         modal: true
-        width: Math.min(520, root.width - 24)
+        width: Math.min(520, root.layoutWidth - 24)
         anchors.centerIn: Overlay.overlay
         contentItem: ColumnLayout {
             Label {
@@ -1857,7 +2028,7 @@ ApplicationWindow {
         objectName: "truncateMovieDialog"
         title: qsTr("Truncate movie?")
         modal: true
-        width: Math.min(480, root.width - 24)
+        width: Math.min(480, root.layoutWidth - 24)
         anchors.centerIn: Overlay.overlay
         property int frame: -1
         property string targetMovie: ""
@@ -1898,8 +2069,8 @@ ApplicationWindow {
         objectName: "inputClipboardDialog"
         title: qsTr("Input clipboard archive")
         modal: true
-        width: Math.min(520, root.width - 24)
-        height: Math.min(400, root.height - 24)
+        width: Math.min(520, root.layoutWidth - 24)
+        height: Math.min(400, root.layoutHeight - 24)
         anchors.centerIn: Overlay.overlay
         property string selectedName: ""
         readonly property var selectedClip: backend.inputClips.find(clip => clip.name === selectedName)
@@ -1995,7 +2166,7 @@ ApplicationWindow {
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.50) }
         title: removing ? qsTr("Remove saved input?") : qsTr("Replace saved input?")
         modal: true
-        width: Math.min(480, root.width - 24)
+        width: Math.min(480, root.layoutWidth - 24)
         anchors.centerIn: Overlay.overlay
         property bool removing: false
         property string clipName: ""
@@ -2044,7 +2215,7 @@ ApplicationWindow {
         objectName: "addKeyDialog"
         title: qsTr("Add boolean input column")
         modal: true
-        width: Math.min(480, root.width - 24)
+        width: Math.min(480, root.layoutWidth - 24)
         anchors.centerIn: Overlay.overlay
         onOpened: keyCapture.forceActiveFocus()
         contentItem: ColumnLayout {
@@ -2183,21 +2354,25 @@ ApplicationWindow {
 
     SettingsSurfaces {
         id: settingsSurfaces
+        parent: workspace
         anchors.fill: parent
         backend: root.sessionBackend
     }
     InputAuxSurfaces {
         id: inputAuxSurfaces
+        parent: workspace
         anchors.fill: parent
         backend: root.sessionBackend
     }
     ControllerSurfaces {
         id: controllerSurfaces
+        parent: workspace
         anchors.fill: parent
         backend: root.sessionBackend
     }
     ToolSurfaces {
         id: toolSurfaces
+        parent: workspace
         anchors.fill: parent
         backend: root.sessionBackend
     }
@@ -2315,7 +2490,7 @@ ApplicationWindow {
         property string path
         title: qsTr("Movie overwrite")
         modal: true
-        width: Math.min(520, root.width - 24)
+        width: Math.min(520, root.layoutWidth - 24)
         anchors.centerIn: Overlay.overlay
         onClosed: backend.confirmMovieOverwrite(false)
         contentItem: ColumnLayout {
@@ -2344,7 +2519,7 @@ ApplicationWindow {
         property bool factor: false
         title: factor ? qsTr("Multiply values by a factor") : qsTr("Rename label")
         modal: true
-        width: Math.min(400, root.width - 24)
+        width: Math.min(400, root.layoutWidth - 24)
         anchors.centerIn: Overlay.overlay
         contentItem: ColumnLayout {
             Label { visible: columnEdit.factor; text: qsTr("Factor: ") }

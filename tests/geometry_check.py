@@ -17,14 +17,16 @@ TOLERANCE = 0.6
 CONTROL_HEIGHT = 36
 BODY_FONT = 14
 SETTINGS = ("runtime", "movie", "input", "audio", "video", "debug", "game-specific", "paths")
-POPUP_SCENES = {"main-menu": 1, "editor-menu": 1, "fast-forward-submenu": 2, "expanded-dropdown": 2}
+POPUP_SCENES = {"main-menu": 1, "editor-menu": 1, "fast-forward-submenu": 2, "expanded-dropdown": 2,
+                "notices": 1}
 MAIN_ANCHORS = ("mainMenuBar", "editorMenuBar", "inputHeader", "inputTable", "mainStatusBar",
-                "gamePreviewAnchor", "sessionControls", "sessionToolbar", "sessionForms",
+                "gamePreviewPane", "gamePreviewAnchor", "sessionControls", "sessionToolbar", "sessionForms",
                 "gameForm", "movieForm", "generalForm")
 FILLS = ("SquareButton", "SquareTextField", "SquareComboBox", "SquareSpinBox")
 CONTROLS = (*FILLS, "SquareCheckBox", "SquareRadioButton")
 LAYOUT_TYPES = ("QQuickRowLayout", "QQuickGridLayout", "QQuickFlow", "QQuickRow")
-SIZES = ("480x480", "785x720", "786x720", "800x720", "1920x1080", "2560x1440")
+SIZES = ("480x480", "779x527", "785x720", "786x720", "800x720", "920x1291", "1280x720",
+         "1760x1216", "1920x1080", "2560x1440")
 
 
 def inherits(item, *types):
@@ -66,6 +68,7 @@ class Window:
     def __init__(self, data):
         self.data = data
         self.items = data["items"]
+        self.scale = min(data["width"] / 1920, data["height"] / 1080) if data["main"] else 1
         self.bounds = (0, 0, data["width"], data["height"])
         self.named = {item["objectName"]: item for item in self.items if "objectName" in item}
         self.parents = {}
@@ -91,7 +94,7 @@ def check_window(window, fail):
     controls = window.controls()
     for item in controls:
         bounds = layout_box(item)
-        if abs(bounds[3] - bounds[1] - CONTROL_HEIGHT) > TOLERANCE:
+        if abs(bounds[3] - bounds[1] - CONTROL_HEIGHT * window.scale) > TOLERANCE:
             fail(f"expected {CONTROL_HEIGHT}px control: {label(item)}")
         if item.get("font", {}).get("pixelSize") != BODY_FONT:
             fail(f"expected {BODY_FONT}px control font: {label(item)}")
@@ -161,42 +164,40 @@ def check_main(window, fail):
     if not any(item.get("text") == "开始" for item in window.controls()):
         fail("Simplified Chinese Start control is missing")
     preview = window.named["gamePreviewAnchor"]
+    pane = window.named["gamePreviewPane"]
     table = window.named["inputTable"]
-    if not contains(window.bounds, box(preview)):
-        fail(f"preview exceeds the window: {label(preview)}")
-    if window.data["width"] < 786:
-        if preview["x"] > TOLERANCE or preview["y"] < table["y"] + table["h"] - TOLERANCE:
-            fail("narrow preview must be stacked below the editor")
-    elif preview["x"] < table["x"] + table["w"] - TOLERANCE or preview["y"] > TOLERANCE:
-        fail("wide preview must be beside the editor at the top of the window")
+    if not contains(window.bounds, box(pane)) or not contains(box(pane), box(preview)):
+        fail(f"preview exceeds its pane: {label(preview)}")
+    if abs(preview["w"] - preview["h"] * 16 / 9) > TOLERANCE:
+        fail(f"default preview must be 16:9: {label(preview)}")
+    expected_width = min(window.data["width"], window.data["height"] * 16 / 9) * 2 / 3
+    if abs(preview["w"] - expected_width) > TOLERANCE:
+        fail(f"default preview must reach the smaller of the two limits: {label(preview)}")
+    if pane["x"] < table["x"] + table["w"] - TOLERANCE or pane["y"] > TOLERANCE:
+        fail("preview must be beside the editor at the top of the window")
     if any("isBoolean" in item for item in window.items if window.beneath(item, table)):
         fail("idle window contains input cell delegates")
 
-    if (window.data["width"], window.data["height"]) == (1920, 1080):
-        for name in MAIN_ANCHORS:
-            item = window.named[name]
-            if item["w"] <= 0 or item["h"] <= 0 or not contains(visible_box(item), layout_box(item)):
-                fail(f"default 1920×1080 view clips {name}: {label(item)}")
-        forms = [window.named[name] for name in ("gameForm", "movieForm", "generalForm")]
-        session = window.named["sessionControls"]
-        if not any(inherits(item, "QQuickFlickable") and window.beneath(item, session)
-                   and item.get("atYBeginning") is True for item in window.items):
-            fail("default 1920×1080 session viewport must start at its top")
-        if (window.named["sessionForms"].get("columns") != 3
-                or any(abs(form["y"] - forms[0]["y"]) > TOLERANCE for form in forms[1:])
-                or any(box(a)[2] > b["x"] + TOLERANCE for a, b in zip(forms, forms[1:]))):
-            fail("game, movie and general forms must be three separate columns at 1920×1080")
-        control_ids = {control["id"] for control in window.controls()}
-        for region in [window.named["sessionToolbar"], *forms]:
-            children = [item for item in window.items
-                        if (item["w"] > 0 and item["h"] > 0 and window.beneath(item, region)
-                            and (item["id"] in control_ids
-                                 or inherits(item, "QQuickLabel", "SectionLabel")))]
-            if not children:
-                fail(f"{label(region)} has no laid-out controls")
-            for child in children:
-                if not contains(visible_box(child), layout_box(child)):
-                    fail(f"default 1920×1080 view clips {label(child)}")
+    for name in MAIN_ANCHORS:
+        item = window.named[name]
+        if item["w"] <= 0 or item["h"] <= 0 or not contains(visible_box(item), layout_box(item)):
+            fail(f"default master layout clips {name}: {label(item)}")
+    forms = [window.named[name] for name in ("gameForm", "movieForm", "generalForm")]
+    if (window.named["sessionForms"].get("columns") != 3
+            or any(abs(form["y"] - forms[0]["y"]) > TOLERANCE for form in forms[1:])
+            or any(box(a)[2] > b["x"] + TOLERANCE for a, b in zip(forms, forms[1:]))):
+        fail("default master layout must keep game, movie and general forms in separate columns")
+    control_ids = {control["id"] for control in window.controls()}
+    for region in [window.named["sessionToolbar"], *forms]:
+        children = [item for item in window.items
+                    if (item["w"] > 0 and item["h"] > 0 and window.beneath(item, region)
+                        and (item["id"] in control_ids
+                             or inherits(item, "QQuickLabel", "SectionLabel")))]
+        if not children:
+            fail(f"{label(region)} has no laid-out controls")
+        for child in children:
+            if not contains(visible_box(child), layout_box(child)):
+                fail(f"default master layout clips {label(child)}")
 
 
 def check_table(window, scene, fail):
@@ -212,6 +213,9 @@ def check_table(window, scene, fail):
              and item["visibleRect"]["w"] > 0 and item["visibleRect"]["h"] > 0]
     headers = {item["column"]: item for item in window.items if "column" in item
                and window.beneath(item, header)}
+    for item in headers.values():
+        if item.get("paintedWidth", 0) > item["w"] + TOLERANCE or item.get("truncated"):
+            fail(f"input header text does not fit: {label(item)}")
     if headers.get(1, {}).get("text") != "帧":
         fail("runtime frame header is not translated to Simplified Chinese")
     if headers.get(2, {}).get("text") != "Custom Jump":
@@ -226,15 +230,18 @@ def check_table(window, scene, fail):
         if (column not in headers
                 or abs((cell["x"] + cell["w"] / 2) - (headers[column]["x"] + headers[column]["w"] / 2)) > TOLERANCE):
             fail(f"input cell does not align with header column {column}: {label(cell)}")
-        if abs(cell["h"] - 26) > TOLERANCE or abs(cell["w"] - (46 if cell["isBoolean"] else 64)) > TOLERANCE:
+        minimum_width = (27.6 if cell["isBoolean"] else 38.4) * window.scale
+        if abs(cell["h"] - 26 * window.scale) > TOLERANCE or cell["w"] < minimum_width - TOLERANCE:
             fail(f"unexpected input cell dimensions: {label(cell)}")
-        if contains(box(cell["visibleRect"]), box(cell)):
+        if cell["recorded"] and contains(box(cell["visibleRect"]), box(cell)):
             value = ("●" if cell["value"] else "") if cell["isBoolean"] else str(cell["value"])
             if value:
                 text = next((child for child in window.children[cell["id"]]
                              if child.get("text") == value and child["visibleRect"]["w"] > 0), None)
                 if text is None or text.get("font", {}).get("pixelSize") != BODY_FONT:
                     fail(f"missing {BODY_FONT}px input cell text {value!r}: {label(cell)}")
+                elif not contains(box(cell), box(text)):
+                    fail(f"input text {value!r} exceeds its column")
                 else:
                     rendered.add("boolean" if cell["isBoolean"] else "analog")
         if cell.get("borderWidth", 0) or any(
@@ -311,7 +318,8 @@ def check(path, size=None):
             if popup["window"] not in window_ids:
                 fail(f"popup {index + 1} has no visible owning window")
             if popup["dialog"]:
-                if popup["w"] > main.bounds[2] - 24 + TOLERANCE or popup["h"] > main.bounds[3] - 24 + TOLERANCE:
+                margin = 24 * main.scale - TOLERANCE
+                if popup["w"] > main.bounds[2] - margin or popup["h"] > main.bounds[3] - margin:
                     fail(f"dialog exceeds its host minus 24px: {label(popup)}")
                 if expected_dialog:
                     titles[scene] = popup["title"]
@@ -408,14 +416,15 @@ def serve_fixture(server, game):
     playhead = -1
     edits = {}
     revision = 0
-    with connection, connection.makefile("rwb") as stream:
+    with connection, connection.makefile("rb") as stream:
         try:
             for line in stream:
                 request = json.loads(line)
                 response = {"id": request["id"]}
+                event = None
                 try:
                     if request["cmd"] == "control.frameAdvance":
-                        playhead = {-1: 47, 47: 48, 48: 122}[playhead]
+                        playhead = {-1: 47, 47: 48, 48: 122, 122: 12345}[playhead]
                         response.update(ok=True, result={})
                     elif request["cmd"] == "inputs.set":
                         assert request["column"] == 0 and request["type"] == 0 and request["which"] == ord("a")
@@ -428,18 +437,21 @@ def serve_fixture(server, game):
                         ranges = request.get("ranges") or [{"first": request["first"], "count": request["count"]}]
                         rows = [row for span in ranges for row in range(span["first"], span["first"] + span["count"])]
                         response.update(ok=True, result={"clipboard": "".join(f"|K{row + 97:x}|\n" for row in rows)})
+                    elif request["cmd"] == "movie.save":
+                        event = {"event": "alert", "text":
+                                 ("A diagnostic with a long token " + "a" * 150 + "\n") * 40
+                                 + "End of diagnostic"}
+                        response.update(ok=True, result={})
                     elif request["cmd"] == "editor.frames" and request["op"] == "truncate":
                         response.update(ok=False, error="Fixture received an unexpected truncate")
                     else:
                         response.update(ok=True, result=fixture_result(request, game, playhead, edits, revision))
                 except KeyError:
                     response.update(ok=False, error=f"geometry fixture does not implement {request['cmd']}")
-                try:
-                    stream.write(json.dumps(response).encode() + b"\n")
-                    stream.flush()
-                except (BrokenPipeError, ConnectionResetError):
-                    return
-        except ConnectionResetError:
+                if event:
+                    connection.sendall(json.dumps(event).encode() + b"\n")
+                connection.sendall(json.dumps(response).encode() + b"\n")
+        except (BrokenPipeError, ConnectionResetError):
             return
 
 

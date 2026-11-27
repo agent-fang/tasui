@@ -5,7 +5,7 @@ import QtQuick.Controls.Material
 ComboBox {
     Material.roundedScale: Material.NotRounded
     id: control
-    implicitWidth: 140
+    implicitWidth: Math.max(140, contentItem.implicitWidth + leftPadding + rightPadding)
     implicitHeight: theme.controlHeight
     height: theme.controlHeight
     font.pixelSize: theme.fontSizeBody
@@ -14,8 +14,6 @@ ComboBox {
     rightPadding: 28
 
     contentItem: Text {
-        leftPadding: 10
-        rightPadding: 28
         text: control.displayText
         font: control.font
         color: control.enabled ? Material.foreground : Material.hintTextColor

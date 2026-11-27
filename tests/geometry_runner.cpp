@@ -76,13 +76,17 @@ static QJsonObject describeItem(QQuickItem *item)
         entry["font"] = QJsonObject{{"family", value.family()}, {"pixelSize", value.pixelSize()},
                                    {"pointSize", value.pointSizeF()}, {"weight", value.weight()}};
     }
-    for (const char *name : {"row", "column", "value", "plusColumn", "isBoolean", "contentX", "contentY",
+    const qreal scale = item->mapRectToScene(QRectF(0, 0, 1, 1)).width();
+    for (const char *name : {"row", "column", "value", "recorded", "plusColumn", "isBoolean", "contentX", "contentY",
                              "contentWidth", "contentHeight", "originX", "originY", "atXEnd",
                              "atYEnd", "atYBeginning", "currentIndex", "checked", "columns",
                              "paintedWidth", "paintedHeight", "truncated"}) {
+        const QByteArrayView key(name);
+        const bool length = key.startsWith("content") || key.startsWith("origin") || key.startsWith("painted");
         const QVariant value = item->property(name);
         if (value.isValid())
-            entry[QLatin1String(name)] = QJsonValue::fromVariant(value);
+            entry[QLatin1String(name)] = length ? QJsonValue(value.toDouble() * scale)
+                                               : QJsonValue::fromVariant(value);
     }
 
     const QVariant radius = item->property("radius");
@@ -211,6 +215,34 @@ static bool click(QQuickItem *item, Qt::KeyboardModifiers modifiers = Qt::NoModi
     return true;
 }
 
+static void drag(QQuickWindow *window, QPointF start, QPointF end,
+                 Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+{
+    const QPointF offset(window->position());
+    QMouseEvent press(QEvent::MouseButtonPress, start, start + offset,
+                      Qt::LeftButton, Qt::LeftButton, modifiers);
+    QMouseEvent move(QEvent::MouseMove, end, end + offset, Qt::NoButton, Qt::LeftButton, modifiers);
+    QMouseEvent release(QEvent::MouseButtonRelease, end, end + offset,
+                        Qt::LeftButton, Qt::NoButton, modifiers);
+    QCoreApplication::sendEvent(window, &press);
+    QCoreApplication::sendEvent(window, &move);
+    QCoreApplication::sendEvent(window, &release);
+}
+
+static bool dragScrollThumbToEnd(QQuickWindow *window, QLatin1String name, Qt::Orientation orientation)
+{
+    auto *bar = namedItem(window, name);
+    auto *thumb = bar ? qobject_cast<QQuickItem *>(objectProperty(bar, "contentItem")) : nullptr;
+    if (!thumb || visibleRect(thumb).isEmpty() || thumb->opacity() <= 0)
+        return false;
+    const auto track = visibleRect(bar);
+    const auto start = visibleRect(thumb).center();
+    const auto end = orientation == Qt::Horizontal ? QPointF(track.right() - 1, start.y())
+                                                   : QPointF(start.x(), track.bottom() - 1);
+    drag(window, start, end);
+    return true;
+}
+
 static bool scrollIntoView(QQuickItem *viewport, QQuickItem *target)
 {
     if (!viewport || !target)
@@ -290,6 +322,75 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
     if (wants("main-window"))
         capture("main-window");
 
+    auto *preview = namedItem(window, QLatin1String("gamePreviewAnchor"));
+    const auto previewHasAspect = [&](qreal aspect) {
+        const auto rect = preview ? sceneRect(preview) : QRectF{};
+        return !rect.isEmpty() && qAbs(rect.width() - rect.height() * aspect) < 0.5;
+    };
+    const auto previewWithinLimits = [&] {
+        if (!preview)
+            return false;
+        const auto rect = sceneRect(preview);
+        return rect.width() <= window->width() * 2.0 / 3 + 0.5
+            && rect.height() <= window->height() * 2.0 / 3 + 0.5;
+    };
+    const auto previewPlacementMatches = [&] {
+        if (!preview)
+            return false;
+        const QRectF rect = sceneRect(preview);
+        const QRectF sent = preview->property("windowRect").toRectF();
+        return qAbs(rect.left() - sent.left()) <= 0.5 && qAbs(rect.top() - sent.top()) <= 0.5
+            && qAbs(rect.right() - sent.right()) <= 0.5 && qAbs(rect.bottom() - sent.bottom()) <= 0.5;
+    };
+    if (!previewPlacementMatches())
+        fail("preview", "game placement does not match the scaled preview");
+
+    if (window->size() == QSize(1920, 1080) && preview) {
+        auto *bar = namedItem(window, QLatin1String("editorMenuBar"));
+        auto *panel = findItem(bar, [](QQuickItem *item) {
+            auto *menu = objectProperty(item, "menu");
+            return menu && menu->objectName() == "panelsMenu";
+        });
+        auto *menu = panel ? objectProperty(panel, "menu") : nullptr;
+        const auto selectAspect = [&](const QString &label) {
+            if (!click(panel) || !waitFor([&] { return opened(menu); }))
+                return false;
+            auto *button = findItem(popupItem(menu), [](QQuickItem *item) {
+                auto *submenu = objectProperty(item, "subMenu");
+                return submenu && submenu->objectName() == "previewAspectMenu";
+            });
+            auto *submenu = button ? objectProperty(button, "subMenu") : nullptr;
+            if (!click(button) || !waitFor([&] { return opened(submenu); }))
+                return false;
+            const bool selected = click(findItem(popupItem(submenu), [&](QQuickItem *item) {
+                return item->inherits("QQuickMenuItem") && item->property("text").toString() == label;
+            }));
+            closePopup(submenu);
+            closePopup(menu);
+            return selected;
+        };
+        if (!selectAspect("4:3") || !waitFor([&] { return previewHasAspect(4.0 / 3) && previewPlacementMatches(); })
+            || !selectAspect("16:9") || !waitFor([&] { return previewHasAspect(16.0 / 9) && previewPlacementMatches(); }))
+            fail("preview", "selecting a preview ratio from Panels did not change the game rectangle");
+        closePopup(menu);
+        auto *handle = namedItem(window, QLatin1String("gamePreviewSplitter"));
+        if (!handle || visibleRect(handle).isEmpty()) {
+            fail("preview", "the preview resize handle is unavailable");
+        } else {
+            const auto start = visibleRect(handle).center();
+            const auto end = start + QPointF(0, -48);
+            const qreal originalHeight = sceneRect(preview).height();
+            drag(window, start, end);
+            if (!waitFor([&] { return sceneRect(preview).height() < originalHeight - 12
+                                     && previewHasAspect(16.0 / 9) && previewPlacementMatches(); }))
+                fail("preview", "dragging the split handle did not resize the game rectangle at 16:9");
+            drag(window, visibleRect(handle).center(), start + QPointF(0, 80));
+            if (!settle(window) || !previewWithinLimits() || !previewHasAspect(16.0 / 9))
+                fail("preview", "dragging past the default exceeded the preview limits");
+            settle(window);
+        }
+    }
+
     if (wants("lower-controls")) {
         const QString name = "lower-controls";
         auto *scope = namedItem(window, QLatin1String("sessionControls"));
@@ -318,8 +419,8 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                 viewport->setProperty("contentY", maxY);
                 settle(window);
                 if (!viewport->property("atYEnd").toBool() || !last
-                    || visibleRect(last).height() < last->height() - 0.6)
-                    fail(name, "mouse drag did not reach the last session row");
+                    || visibleRect(last).height() < sceneRect(last).height() - 0.6)
+                    fail(name, "scrolling did not reach the last session row");
                 else
                     capture(name, {}, {{"checkboxToggled", true}, {"atBottom", true}});
             }
@@ -339,6 +440,46 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
     if (!waitFor(readyTable) || !settle(window)) {
         fail("fixture", "did not receive typed input data and render its delegates");
     } else {
+        const QString noticeScene = "notices";
+        auto *noticeButton = namedItem(window, QLatin1String("noticesButton"));
+        auto *noticeDialog = window->findChild<QObject *>("noticesDialog");
+        const auto sessionGeometry = [&] {
+            QList<QRectF> rects;
+            for (QLatin1String name : {QLatin1String("gamePreviewAnchor"), QLatin1String("inputTable"),
+                                      QLatin1String("sessionControls"), QLatin1String("sessionToolbar"),
+                                      QLatin1String("sessionForms")})
+                rects.append(sceneRect(namedItem(window, name)));
+            return rects;
+        };
+        const auto beforeNotice = sessionGeometry();
+        backend.saveMovie();
+        if (!waitFor([&] { return noticeButton && noticeButton->isEnabled(); }) || !settle(window)
+            || opened(noticeDialog) || sessionGeometry() != beforeNotice
+            || !click(noticeButton) || !waitFor([&] { return opened(noticeDialog); })) {
+            fail(noticeScene, "an alert must enable Messages without changing the workspace or stealing focus");
+        } else {
+            auto *viewport = findItem(popupItem(noticeDialog), [](QQuickItem *item) {
+                return item->inherits("QQuickFlickable");
+            });
+            auto *body = findItem(viewport, [](QQuickItem *item) {
+                return item->property("text").toString().endsWith("End of diagnostic");
+            });
+            if (!body || sceneRect(body).height() <= sceneRect(viewport).height()
+                || !scrollIntoView(viewport, body) || !settle(window)
+                || !viewport->property("atYEnd").toBool() || sessionGeometry() != beforeNotice) {
+                fail(noticeScene, "long message is not fully scrollable without moving the workspace");
+            } else {
+                capture(noticeScene, {noticeDialog});
+            }
+            auto *dismiss = findItem(popupItem(noticeDialog), [](QQuickItem *item) {
+                return item->inherits("QQuickButton")
+                    && item->property("text").toString() == QCoreApplication::translate("Main", "Dismiss");
+            });
+            if (!click(dismiss) || !waitFor([&] { return !opened(noticeDialog) && !noticeButton->isEnabled(); }))
+                fail(noticeScene, "dismissal did not clear the alert");
+        }
+        closePopup(noticeDialog);
+
         const auto frameCell = [&](int frame, int column) {
             return findItem(table, [&](QQuickItem *item) {
                 return item->property("row") == QVariant(frame)
@@ -350,8 +491,19 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
             return cell && cell->property("value").toInt() == value
                 && backend.inputModel()->valueAt(0, 3) == -1234;
         };
+        auto *unchanged = frameCell(0, 3);
+        const auto scrollX = table->property("contentX");
+        const auto scrollY = table->property("contentY");
+        bool lostCachedInput = false;
+        const auto watch = QObject::connect(backend.inputModel(), &QAbstractItemModel::modelReset, table, [&] {
+            lostCachedInput = backend.inputModel()->valueAt(0, 3) != -1234;
+        });
         if (!cellValue(0, 1) || !click(frameCell(0, 2)) || !waitFor([&] { return cellValue(0, 0); }))
             fail("input paint", "click on a set boolean cell did not clear the value");
+        QObject::disconnect(watch);
+        if (lostCachedInput || !unchanged || frameCell(0, 3) != unchanged
+            || table->property("contentX") != scrollX || table->property("contentY") != scrollY)
+            fail("input paint", "editing one cell changed the viewport or discarded a neighboring input");
         if (!click(frameCell(0, 2)) || !waitFor([&] { return cellValue(0, 1); }))
             fail("input paint", "second click on an empty cell did not set the value");
         auto *startCell = frameCell(0, 2);
@@ -359,17 +511,7 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
         if (!startCell || !endCell) {
             fail("input paint", "drag endpoints are not visible");
         } else {
-            const QPointF start = visibleRect(startCell).center();
-            const QPointF end = visibleRect(endCell).center();
-            QMouseEvent press(QEvent::MouseButtonPress, start, start + QPointF(window->position()),
-                              Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
-            QMouseEvent move(QEvent::MouseMove, end, end + QPointF(window->position()),
-                             Qt::NoButton, Qt::LeftButton, Qt::ControlModifier);
-            QMouseEvent release(QEvent::MouseButtonRelease, end, end + QPointF(window->position()),
-                                Qt::LeftButton, Qt::NoButton, Qt::ControlModifier);
-            QCoreApplication::sendEvent(window, &press);
-            QCoreApplication::sendEvent(window, &move);
-            QCoreApplication::sendEvent(window, &release);
+            drag(window, visibleRect(startCell).center(), visibleRect(endCell).center(), Qt::ControlModifier);
             if (!waitFor([&] { return cellValue(0, 1) && cellValue(1, 0)
                                      && backend.inputModel()->valueAt(2, 2) == 1; }))
                 fail("input paint", "Ctrl-drag did not apply alternating inputs only within the stroke");
@@ -384,11 +526,8 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                     return item->property("text").toString() == "+" && !visibleRect(item).isEmpty();
                 });
             };
-            const double maxX = qMax(0.0, header->property("contentWidth").toDouble() - header->width());
-            header->setProperty("contentX", maxX);
-            table->setProperty("contentX", maxX);
-            settle(window);
-            if (!atLastColumn() || table->property("contentX").toDouble() <= before)
+            const bool dragged = dragScrollThumbToEnd(window, QLatin1String("inputHorizontalScrollBar"), Qt::Horizontal);
+            if (!dragged || !waitFor(atLastColumn) || table->property("contentX").toDouble() <= before)
                 fail("input-table-after", QStringLiteral("scroll failed: x=%1/%2 atEnd=%3")
                      .arg(table->property("contentX").toDouble())
                      .arg(table->property("contentWidth").toDouble())
@@ -397,6 +536,17 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                 capture("input-table-after");
             header->setProperty("contentX", 0.0);
             table->setProperty("contentX", 0.0);
+            settle(window);
+            const double beforeY = table->property("contentY").toDouble();
+            if (table->property("contentHeight").toDouble() > table->height()) {
+                if (!dragScrollThumbToEnd(window, QLatin1String("inputVerticalScrollBar"), Qt::Vertical)
+                    || !waitFor([&] { return table->property("atYEnd").toBool(); })
+                    || table->property("contentY").toDouble() <= beforeY)
+                    fail("input scroll", "dragging the vertical thumb did not reveal the last row");
+            } else if (auto *bar = namedItem(window, QLatin1String("inputVerticalScrollBar")); bar && bar->isVisible()) {
+                fail("input scroll", "vertical scrollbar remained visible with all rows in view");
+            }
+            table->setProperty("contentY", 0.0);
             settle(window);
         }
 
@@ -554,6 +704,28 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                 }
                 if (wants(name))
                     capture(name, dialogs, evidence);
+                if (name == "settings-runtime") {
+                    const auto center = sceneRect(popupItem(dialog)).center();
+                    if (qAbs(center.x() - window->width() / 2.0) > 1
+                        || qAbs(center.y() - window->height() / 2.0) > 1)
+                        fail(name, "the scaled settings dialog is not centered in the window");
+                }
+                if (name == "settings-runtime" && window->size() == QSize(1920, 1080)) {
+                    const auto popupWidth = sceneRect(popupItem(dialog)).width();
+                    window->resize(1440, 810);
+                    const bool scaled = waitFor([&] {
+                        const auto rect = sceneRect(popupItem(dialog));
+                        auto *menu = namedItem(window, QLatin1String("mainMenuBar"));
+                        return qAbs(rect.width() - popupWidth * 0.75) < 1
+                            && qAbs(rect.center().x() - 720) < 1 && qAbs(rect.center().y() - 405) < 1
+                            && menu && qAbs(sceneRect(menu).height() - menu->height() * 0.75) < 1
+                            && previewHasAspect(16.0 / 9) && previewWithinLimits() && previewPlacementMatches();
+                    });
+                    if (!scaled)
+                        fail(name, "resizing the window did not scale and recenter the open dialog");
+                    window->resize(1920, 1080);
+                    settle(window);
+                }
                 if (name == "encode" && wants("expanded-dropdown")) {
                     QQuickItem *combo = nullptr;
                     const bool usable = waitFor([&] {
@@ -601,6 +773,16 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                     && backend.inputModel()->valueAt(0, 3) == -1234;
             }))
             fail("input playhead", "growing the movie did not keep the playhead visible with its input history");
+        backend.frameAdvance();
+        if (!waitFor([&] {
+                auto *cell = frameCell(12345, 1);
+                auto *number = findItem(cell, [](QQuickItem *item) {
+                    return item->property("text").toString() == "12345";
+                });
+                return playheadVisible(12345, false) && number
+                    && sceneRect(cell).contains(sceneRect(number)) && !number->property("truncated").toBool();
+            }))
+            fail("input playhead", "five-digit frame number did not fit in its visible, highlighted cell");
     }
 
     const QJsonObject data{{"width", window->width()}, {"height", window->height()},

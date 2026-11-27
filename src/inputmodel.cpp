@@ -73,7 +73,7 @@ QHash<int, QByteArray> InputModel::roleNames() const
     };
 }
 
-bool InputModel::applyMeta(int frameCount, const QVariantList &columns, bool growing)
+bool InputModel::applyMeta(int frameCount, const QVariantList &columns)
 {
     QVector<Column> newColumns;
     newColumns.reserve(columns.size());
@@ -92,18 +92,27 @@ bool InputModel::applyMeta(int frameCount, const QVariantList &columns, bool gro
         column.autofire = map.value("autofire").toBool();
         newColumns.append(std::move(column));
     }
-    if (growing && m_hasMovie && frameCount >= m_frameCount && newColumns == m_columns) {
+    if (m_hasMovie && newColumns == m_columns) {
         const int previous = m_frameCount;
-        const int added = frameCount - previous;
-        if (added == 0)
+        const int delta = frameCount - previous;
+        if (delta == 0)
             return true;
         const int oldRows = rowCount();
-        beginInsertRows({}, oldRows, oldRows + added - 1);
+        if (delta > 0)
+            beginInsertRows({}, oldRows, oldRows + delta - 1);
+        else
+            beginRemoveRows({}, oldRows + delta, oldRows - 1);
         m_rows.resize(frameCount);
         m_frameCount = frameCount;
-        endInsertRows();
-        emit dataChanged(index(previous, 0), index(qMin(frameCount, oldRows) - 1, columnCount() - 1),
-                         {RecordedRole});
+        if (delta > 0)
+            endInsertRows();
+        else
+            endRemoveRows();
+        const int first = qMin(previous, frameCount);
+        const int last = qMin(qMax(previous, frameCount), qMin(oldRows, rowCount())) - 1;
+        if (first <= last)
+            emit dataChanged(index(first, 0), index(last, columnCount() - 1),
+                             {Qt::DisplayRole, ValueRole, RecordedRole});
         return true;
     }
 
@@ -123,22 +132,30 @@ void InputModel::applyRows(int start, const QVariantList &rows)
         return;
 
     const int columns = m_columns.size() + 2;
-    for (int i = 0; i < rows.size(); i++) {
-        const int frame = start + i;
-        if (frame >= m_frameCount)
-            break;
-        const QVariantList values = rows.at(i).toList();
+    const int end = start + qMin(static_cast<int>(rows.size()), m_frameCount - start);
+    int firstChanged = -1;
+    int lastChanged = -1;
+    for (int frame = start; frame < end; ++frame) {
+        const QVariantList values = rows.at(frame - start).toList();
         QVector<int> &row = m_rows[frame];
-        row.assign(columns, 0);
-        row[0] = frame;
-        for (int c = 1; c < columns && c < values.size(); c++)
-            row[c] = values.at(c).toInt();
+        bool changed = row.size() != columns;
+        if (changed)
+            row.resize(columns);
+        for (int c = 1; c < columns; ++c) {
+            const int next = c < values.size() ? values.at(c).toInt() : 0;
+            if (row[c] != next) {
+                row[c] = next;
+                changed = true;
+            }
+        }
+        if (changed) {
+            if (firstChanged < 0)
+                firstChanged = frame;
+            lastChanged = frame;
+        }
     }
-
-    const int first = start;
-    const int last = qMin(start + rows.size() - 1, m_frameCount - 1);
-    if (first <= last)
-        emit dataChanged(index(first, 0), index(last, columns - 1),
+    if (firstChanged >= 0)
+        emit dataChanged(index(firstChanged, 0), index(lastChanged, columns - 1),
                          {Qt::DisplayRole, ValueRole});
 }
 

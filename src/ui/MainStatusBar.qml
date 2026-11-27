@@ -1,14 +1,17 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ".."
 
 Rectangle {
     id: statusBar
 
     property var sessionState
     property string screenshotPath
+    property bool hasNotices
+    signal noticesRequested()
 
-    implicitHeight: 28
+    implicitHeight: statusRow.implicitHeight
     border.width: 0
     color: theme.background
 
@@ -37,43 +40,60 @@ Rectangle {
     }
 
     RowLayout {
+        id: statusRow
         anchors.fill: parent
         anchors.leftMargin: 8
         anchors.rightMargin: 8
-        spacing: 16
+        spacing: 8
 
-        Label {
-            text: statusBar.sessionState.recording === 1
-                  ? qsTr("Recording")
-                  : (statusBar.sessionState.recording === 2 ? qsTr("Playback") : "")
-            font.pixelSize: theme.fontSizeCaption
+        Flow {
+            id: statusFields
+            Layout.fillWidth: true
+            spacing: 8
+
+            Label {
+                visible: text.length > 0
+                text: statusBar.sessionState.recording === 1
+                      ? qsTr("Recording")
+                      : (statusBar.sessionState.recording === 2 ? qsTr("Playback") : "")
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                text: qsTr("Frame: %1").arg(statusBar.sessionState.frame ?? 0)
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                text: statusBar.currentTimeText()
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                text: statusBar.fpsText()
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                text: statusBar.movieLengthText()
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                text: qsTr("Rerecord count: %1").arg(statusBar.sessionState.rerecords ?? 0)
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                visible: text.length > 0
+                text: statusBar.screenshotPath
+                width: Math.min(implicitWidth, statusFields.width)
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.pixelSize: theme.fontSizeCaption
+            }
         }
-        Label {
-            text: qsTr("Frame: %1").arg(statusBar.sessionState.frame ?? 0)
-            font.pixelSize: theme.fontSizeCaption
-        }
-        Label {
-            text: statusBar.currentTimeText()
-            font.pixelSize: theme.fontSizeCaption
-        }
-        Label {
-            text: statusBar.fpsText()
-            font.pixelSize: theme.fontSizeCaption
-        }
-        Label {
-            text: statusBar.movieLengthText()
-            font.pixelSize: theme.fontSizeCaption
-        }
-        Label {
-            text: qsTr("Rerecord count: %1").arg(statusBar.sessionState.rerecords ?? 0)
-            font.pixelSize: theme.fontSizeCaption
-        }
-        Item { Layout.fillWidth: true }
-        Label {
-            text: statusBar.screenshotPath
-            elide: Text.ElideMiddle
-            Layout.maximumWidth: 500
-            font.pixelSize: theme.fontSizeCaption
+
+        SquareButton {
+            objectName: "noticesButton"
+            text: qsTr("Messages")
+            enabled: statusBar.hasNotices
+            highlighted: statusBar.hasNotices
+            onClicked: statusBar.noticesRequested()
         }
     }
 }

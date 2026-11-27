@@ -27,7 +27,7 @@ public:
     Qt::ItemFlags flags(const QModelIndex &index) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    bool applyMeta(int frameCount, const QVariantList &columns, bool growing);
+    bool applyMeta(int frameCount, const QVariantList &columns);
     void applyRows(int start, const QVariantList &rows);
     void clear();
 
