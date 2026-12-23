@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly expected_revision=8eef3f194c6092fc4cc7f269aed9455e82fd148b
+readonly legacy_expected_revision=8eef3f194c6092fc4cc7f269aed9455e82fd148b
 readonly script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly repo_root="$(dirname -- "$script_dir")"
+
+mode="v1"
+if [[ "${1:-}" == "--legacy" ]]; then
+    mode="legacy"
+    shift
+fi
+
 readonly source_root="${1:-${LIBTAS_SOURCE:-}}"
 
 if [[ -z "$source_root" ]]; then
-    printf 'usage: %s /path/to/libTAS-source\n' "$0" >&2
+    printf 'usage: %s [--legacy] /path/to/libTAS-source\n' "$0" >&2
     printf 'or set LIBTAS_SOURCE to the source directory.\n' >&2
     exit 2
 fi
@@ -16,20 +23,33 @@ if ! git -C "$source_root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     exit 2
 fi
 
-revision="$(git -C "$source_root" rev-parse HEAD)"
-if [[ "$revision" != "$expected_revision" ]]; then
-    printf 'expected libTAS revision %s, found %s\n' "$expected_revision" "$revision" >&2
-    exit 2
-fi
-
-patch_file="$repo_root/patches/libTAS-typed-ui-ipc.patch"
-if patch --batch --forward --dry-run --fuzz=0 -p1 -d "$source_root" < "$patch_file" >/dev/null 2>&1; then
-    patch --batch --forward --fuzz=0 -p1 -d "$source_root" < "$patch_file"
-elif patch --batch --forward --dry-run --fuzz=0 -R -p1 -d "$source_root" < "$patch_file" >/dev/null 2>&1; then
-    printf 'backend IPC patch already applied\n'
+if [[ "$mode" == "legacy" ]]; then
+    revision="$(git -C "$source_root" rev-parse HEAD)"
+    if [[ "$revision" != "$legacy_expected_revision" ]]; then
+        printf 'legacy mode expects libTAS revision %s, found %s\n' "$legacy_expected_revision" "$revision" >&2
+        exit 2
+    fi
+    patch_file="$repo_root/patches/libTAS-typed-ui-ipc.patch"
+    if patch --batch --forward --dry-run --fuzz=0 -p1 -d "$source_root" < "$patch_file" >/dev/null 2>&1; then
+        patch --batch --forward --fuzz=0 -p1 -d "$source_root" < "$patch_file"
+    elif patch --batch --forward --dry-run --fuzz=0 -R -p1 -d "$source_root" < "$patch_file" >/dev/null 2>&1; then
+        printf 'legacy backend IPC patch already applied\n'
+    else
+        printf 'legacy patch does not apply cleanly; source tree is unchanged\n' >&2
+        exit 1
+    fi
 else
-    printf 'patch does not apply cleanly; source tree is unchanged\n' >&2
-    exit 1
+    for patch_file in "$repo_root"/patches/v1/*.patch; do
+        if git -C "$source_root" apply --check "$patch_file" >/dev/null 2>&1; then
+            git -C "$source_root" apply "$patch_file"
+            printf 'applied: %s\n' "$(basename -- "$patch_file")"
+        elif git -C "$source_root" apply --reverse --check "$patch_file" >/dev/null 2>&1; then
+            printf 'already applied: %s\n' "$(basename -- "$patch_file")"
+        else
+            printf 'patch does not apply cleanly to %s: %s\n' "$source_root" "$patch_file" >&2
+            exit 1
+        fi
+    done
 fi
 
 (
@@ -43,4 +63,4 @@ fi
     CXXFLAGS="-O2 -g -Wall -pedantic" ../configure
     make -j"$(nproc)"
 )
-printf 'built patched libTAS at %s/build/src/program/libTAS\n' "$source_root"
+printf 'built libTAS (%s mode) at %s/build/src/program/libTAS\n' "$mode" "$source_root"

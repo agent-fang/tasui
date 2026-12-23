@@ -30,7 +30,7 @@ Item {
 
     function request(tool, action, args, callback) {
         const payload = session >= 0 ? Object.assign({epoch: session}, args) : args
-        backend.toolRequest("tools." + tool + "." + action, payload, callback)
+        backend.invokeTool(tool, action, payload, callback)
     }
 
     function valueSize(row) {

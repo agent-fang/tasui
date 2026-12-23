@@ -1659,46 +1659,8 @@
             <source>Sleep handling:</source>
             <translation>休眠处理：</translation>
         </message>
-        <message>
-            <source>Slot 1</source>
-            <translation>槽位 1</translation>
-        </message>
-        <message>
-            <source>Slot 10</source>
-            <translation>槽位 10</translation>
-        </message>
-        <message>
-            <source>Slot 2</source>
-            <translation>槽位 2</translation>
-        </message>
-        <message>
-            <source>Slot 3</source>
-            <translation>槽位 3</translation>
-        </message>
-        <message>
-            <source>Slot 4</source>
-            <translation>槽位 4</translation>
-        </message>
-        <message>
-            <source>Slot 5</source>
-            <translation>槽位 5</translation>
-        </message>
-        <message>
-            <source>Slot 6</source>
-            <translation>槽位 6</translation>
-        </message>
-        <message>
-            <source>Slot 7</source>
-            <translation>槽位 7</translation>
-        </message>
-        <message>
-            <source>Slot 8</source>
-            <translation>槽位 8</translation>
-        </message>
-        <message>
-            <source>Slot 9</source>
-            <translation>槽位 9</translation>
-        </message>
+        <message><source>Slot %1</source><translation>槽位 %1</translation></message>
+        <message><source>Slot %1 (%2)</source><translation>槽位 %1（%2）</translation></message>
         <message>
             <source>Slow Motion</source>
             <translation>慢动作</translation>
@@ -2332,6 +2294,8 @@ By default, when enabled, the value is set to 100. If you are still having occas
     <context>
         <name>Main</name>
         <message><source>Preview aspect ratio</source><translation>预览宽高比</translation></message>
+        <message><source>Run</source><translation>运行</translation></message>
+        <message><source>Run to frame</source><translation>运行至指定帧</translation></message>
         <message><source>Truncate movie?</source><translation>截断影片？</translation></message>
         <message><source>Delete all inputs after frame %1?</source><translation>删除第 %1 帧之后的所有输入？</translation></message>
         <message><source>Input clipboard archive</source><translation>输入剪贴板归档</translation></message>
@@ -2352,6 +2316,14 @@ By default, when enabled, the value is set to 100. If you are still having occas
     </context>
     <context>
         <name>Backend</name>
+        <message><source>HKTAS active (K=%1)</source><translation>HKTAS 已启用（K=%1）</translation></message>
+        <message><source>HKTAS load timeout: %1 (F%2)</source><translation>HKTAS 加载超时：%1（第 %2 帧）</translation></message>
+        <message><source>HKTAS scene load did not become ready within the barrier wait. Check disk and thread load, or raise LoadWaitTimeoutMs, then reload a state from before the transition if needed. %1</source><translation>HKTAS 场景加载在栅栏等待时限内仍未就绪。请检查磁盘和线程负载，或提高 LoadWaitTimeoutMs；必要时重新加载切图前的状态。%1</translation></message>
+        <message><source>HKTAS error</source><translation>HKTAS 错误</translation></message>
+        <message><source>TasInfo HUD script is missing or unreadable: %1</source><translation>TasInfo HUD 脚本缺失或无法读取：%1</translation></message>
+        <message><source>HKTAS desync: F%1 (%2)</source><translation>HKTAS 偏差：第 %1 帧（%2）</translation></message>
+        <message><source>HKTAS desync at frame %1 (%2): expected %3, actual %4</source><translation>HKTAS 第 %1 帧发生偏差（%2）：期望 %3，实际 %4</translation></message>
+        <message><source>HKTAS: %1 | F%2 | #%3</source><translation>HKTAS：%1 | 第 %2 帧 | #%3</translation></message>
         <message><source>Could not save the input clipboard archive to %1.</source><translation>无法将输入剪贴板归档保存到 %1。</translation></message>
         <message><source>Enter a name for the saved input.</source><translation>请输入要保存的输入的名称。</translation></message>
         <message><source>The system clipboard has no text to save.</source><translation>系统剪贴板中没有可保存的文本。</translation></message>

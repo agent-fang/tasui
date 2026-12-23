@@ -32,7 +32,9 @@ Item {
 
     function request(command, args, callback) {
         const epoch = connectionEpoch
-        root.backend.toolRequest("tools." + command, args, (result, error) => {
+        const parts = command.split(".")
+        const domain = parts.shift() ?? ""
+        root.backend.invokeTool(domain, parts.join("."), args, (result, error) => {
             if (epoch === root.connectionEpoch)
                 callback(result, error)
         })

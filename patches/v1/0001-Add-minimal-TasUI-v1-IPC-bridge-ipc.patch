@@ -1,0 +1,849 @@
+From 07eb4fb761b9e0cb746998d0dc29b830cf7d2fa9 Mon Sep 17 00:00:00 2001
+From: fang <agent_fang@163.com>
+Date: Wed, 23 Dec 2026 18:08:54 +0800
+Subject: [PATCH 1/4] Add minimal TasUI v1 IPC bridge (--ipc)
+
+---
+ src/program/IpcBridge.cpp | 654 ++++++++++++++++++++++++++++++++++++++
+ src/program/IpcBridge.h   |  72 +++++
+ src/program/Makefile.am   |   2 +
+ src/program/main.cpp      |  21 +-
+ 4 files changed, 748 insertions(+), 1 deletion(-)
+ create mode 100644 src/program/IpcBridge.cpp
+ create mode 100644 src/program/IpcBridge.h
+
+diff --git a/src/program/IpcBridge.cpp b/src/program/IpcBridge.cpp
+new file mode 100644
+index 00000000..d99e230e
+--- /dev/null
++++ b/src/program/IpcBridge.cpp
+@@ -0,0 +1,654 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "IpcBridge.h"
++
++#include "Context.h"
++#include "GameLoop.h"
++#include "SaveState.h"
++#include "SaveStateList.h"
++#include "movie/MovieFile.h"
++#include "ui/MainWindow.h"
++
++#include <QtCore/QCoreApplication>
++#include <QtCore/QFileInfo>
++#include <QtCore/QJsonArray>
++#include <QtCore/QJsonDocument>
++#include <QtWidgets/QAction>
++#include <QtWidgets/QActionGroup>
++#include <QtWidgets/QCheckBox>
++#include <QtWidgets/QComboBox>
++#include <QtWidgets/QLineEdit>
++#include <QtWidgets/QPushButton>
++#include <QtWidgets/QRadioButton>
++#include <QtWidgets/QSpinBox>
++
++#include <cerrno>
++#include <cstring>
++#include <filesystem>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++namespace {
++
++constexpr const char *kProtocolVersion = "1.0";
++constexpr int kSupportedMajor = 1;
++
++QJsonArray advertisedCapabilities()
++{
++    return QJsonArray{
++        QStringLiteral("core.state"),
++        QStringLiteral("core.control"),
++        QStringLiteral("core.frameStep"),
++        QStringLiteral("movie.lifecycle"),
++        QStringLiteral("movie.annotations"),
++        QStringLiteral("markers"),
++    };
++}
++
++void triggerActionByData(QActionGroup *group, int target)
++{
++    if (!group)
++        return;
++    for (QAction *action : group->actions()) {
++        if (action->data().toInt() == target) {
++            action->trigger();
++            return;
++        }
++    }
++}
++
++void triggerSlotAction(QActionGroup *group, int slot)
++{
++    if (!group || slot < 1 || slot > group->actions().size())
++        return;
++    group->actions().at(slot - 1)->trigger();
++}
++
++} // namespace
++
++IpcBridge::IpcBridge(Context *context, MainWindow *mainWindow, const std::string &socketPath,
++                     QObject *parent)
++    : QObject(parent)
++    , m_context(context)
++    , m_mainWindow(mainWindow)
++    , m_socketPath(socketPath)
++{
++    if (m_mainWindow && m_mainWindow->gameLoop) {
++        connect(m_mainWindow->gameLoop, &GameLoop::alertToShow, this, [this](const QString &msg) {
++            if (m_clientFd < 0 || msg.trimmed().isEmpty())
++                return;
++            sendJson(QJsonObject{
++                {QStringLiteral("event"), QStringLiteral("alert")},
++                {QStringLiteral("text"), msg},
++            });
++        });
++    }
++}
++
++IpcBridge::~IpcBridge()
++{
++    closeClient();
++    delete m_serverNotifier;
++    m_serverNotifier = nullptr;
++    if (m_serverFd >= 0) {
++        ::close(m_serverFd);
++        m_serverFd = -1;
++    }
++    if (!m_socketPath.empty())
++        ::unlink(m_socketPath.c_str());
++}
++
++bool IpcBridge::start(QString *errorMessage)
++{
++    if (m_socketPath.empty()) {
++        if (errorMessage)
++            *errorMessage = QStringLiteral("IPC socket path is empty");
++        return false;
++    }
++
++    sockaddr_un addr{};
++    if (m_socketPath.size() >= sizeof(addr.sun_path)) {
++        if (errorMessage)
++            *errorMessage = QStringLiteral("IPC socket path exceeds UNIX domain socket limit");
++        return false;
++    }
++
++    m_serverFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
++    if (m_serverFd < 0) {
++        if (errorMessage)
++            *errorMessage = QString::fromLocal8Bit(std::strerror(errno));
++        return false;
++    }
++
++    ::unlink(m_socketPath.c_str());
++    addr.sun_family = AF_UNIX;
++    std::strncpy(addr.sun_path, m_socketPath.c_str(), sizeof(addr.sun_path) - 1);
++
++    if (::bind(m_serverFd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0
++        || ::listen(m_serverFd, 4) != 0) {
++        if (errorMessage)
++            *errorMessage = QString::fromLocal8Bit(std::strerror(errno));
++        ::close(m_serverFd);
++        m_serverFd = -1;
++        return false;
++    }
++
++    m_serverNotifier = new QSocketNotifier(m_serverFd, QSocketNotifier::Read, this);
++    connect(m_serverNotifier, &QSocketNotifier::activated, this, &IpcBridge::onNewConnection);
++    return true;
++}
++
++void IpcBridge::onNewConnection()
++{
++    for (;;) {
++        const int fd = ::accept4(m_serverFd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
++        if (fd < 0)
++            break;
++        closeClient();
++        m_clientFd = fd;
++        m_clientNotifier = new QSocketNotifier(m_clientFd, QSocketNotifier::Read, this);
++        connect(m_clientNotifier, &QSocketNotifier::activated, this, &IpcBridge::onClientReadable);
++    }
++}
++
++void IpcBridge::onClientReadable()
++{
++    char chunk[4096];
++    for (;;) {
++        const ssize_t n = ::read(m_clientFd, chunk, sizeof(chunk));
++        if (n > 0) {
++            m_readBuffer.append(chunk, static_cast<int>(n));
++            for (;;) {
++                const int nl = m_readBuffer.indexOf('\n');
++                if (nl < 0)
++                    break;
++                const QByteArray line = m_readBuffer.left(nl).trimmed();
++                m_readBuffer.remove(0, nl + 1);
++                if (line.isEmpty())
++                    continue;
++                const QJsonDocument doc = QJsonDocument::fromJson(line);
++                if (doc.isObject())
++                    handleRequest(doc.object());
++            }
++            continue;
++        }
++        if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
++            closeClient();
++            break;
++        }
++        break;
++    }
++}
++
++void IpcBridge::closeClient()
++{
++    delete m_clientNotifier;
++    m_clientNotifier = nullptr;
++    if (m_clientFd >= 0) {
++        ::close(m_clientFd);
++        m_clientFd = -1;
++    }
++    m_readBuffer.clear();
++}
++
++void IpcBridge::sendJson(const QJsonObject &message)
++{
++    if (m_clientFd < 0)
++        return;
++    const QByteArray bytes = QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
++    const char *ptr = bytes.constData();
++    ssize_t remaining = bytes.size();
++    while (remaining > 0) {
++        const ssize_t written = ::write(m_clientFd, ptr, static_cast<size_t>(remaining));
++        if (written > 0) {
++            ptr += written;
++            remaining -= written;
++            continue;
++        }
++        if (errno == EINTR)
++            continue;
++        break;
++    }
++}
++
++QJsonObject IpcBridge::makeError(const QString &code, const QString &message, bool recoverable) const
++{
++    return QJsonObject{
++        {QStringLiteral("code"), code},
++        {QStringLiteral("message"), message},
++        {QStringLiteral("recoverable"), recoverable},
++    };
++}
++
++void IpcBridge::handleRequest(const QJsonObject &request)
++{
++    const QJsonValue id = request.value(QStringLiteral("id"));
++    const QString command = request.value(QStringLiteral("cmd")).toString();
++
++    if (command == QStringLiteral("protocol.hello")) {
++        sendJson(QJsonObject{
++            {QStringLiteral("id"), id},
++            {QStringLiteral("ok"), true},
++            {QStringLiteral("result"), handleHello(request)},
++        });
++        return;
++    }
++
++    bool ok = true;
++    bool recoverable = true;
++    QString errorCode;
++    QString errorMessage;
++    const QJsonObject result = dispatch(command, request, &ok, &errorCode, &errorMessage, &recoverable);
++    QJsonObject reply{{QStringLiteral("id"), id}, {QStringLiteral("ok"), ok}};
++    if (ok)
++        reply.insert(QStringLiteral("result"), result);
++    else
++        reply.insert(QStringLiteral("error"), makeError(errorCode, errorMessage, recoverable));
++    sendJson(reply);
++}
++
++QJsonObject IpcBridge::handleHello(const QJsonObject &request)
++{
++    const int clientMajor = request.value(QStringLiteral("supportedMajor")).toInt(kSupportedMajor);
++    const QString backendVersion =
++#ifdef LIBTAS_INTERIM_COMMIT
++        QStringLiteral("official-") + QStringLiteral(LIBTAS_INTERIM_COMMIT);
++#else
++        QStringLiteral("official-upstream");
++#endif
++    QJsonObject result{
++        {QStringLiteral("protocolVersion"), QString::fromLatin1(kProtocolVersion)},
++        {QStringLiteral("backendName"), QStringLiteral("libTAS")},
++        {QStringLiteral("backendVersion"), backendVersion},
++        {QStringLiteral("capabilities"), advertisedCapabilities()},
++        {QStringLiteral("clientMajor"), clientMajor},
++    };
++    return result;
++}
++
++QJsonObject IpcBridge::handleState() const
++{
++    const auto &movie = m_mainWindow->gameLoop->movie;
++    const uint64_t movieFrames = movie.inputs ? movie.inputs->nbFrames() : 0;
++    const double lengthSec = movie.inputs
++        ? static_cast<double>(movie.inputs->length_sec)
++            + static_cast<double>(movie.inputs->length_nsec) / 1e9
++        : 0.0;
++
++    QJsonArray savestateFrames;
++    for (int slot = 1; slot <= 10; ++slot) {
++        const uint64_t frame = (m_context->status == Context::ACTIVE)
++            ? SaveStateList::get(slot).framecount
++            : 0;
++        savestateFrames.append(frame ? static_cast<double>(frame) : -1.0);
++    }
++
++    return QJsonObject{
++        {QStringLiteral("status"), static_cast<int>(m_context->status)},
++        {QStringLiteral("gameWindowId"), static_cast<double>(m_context->game_window)},
++        {QStringLiteral("frame"), static_cast<double>(m_context->framecount)},
++        {QStringLiteral("movieFrames"), static_cast<double>(movieFrames)},
++        {QStringLiteral("movieLengthSec"), lengthSec},
++        {QStringLiteral("rerecords"), static_cast<int>(m_context->rerecord_count)},
++        {QStringLiteral("paused"), !m_context->config.sc.running},
++        {QStringLiteral("fastforward"), m_context->config.sc.fastforward},
++        {QStringLiteral("speedDivisor"), m_context->config.sc.speed_divisor},
++        {QStringLiteral("fastforwardMode"), m_context->config.sc.fastforward_mode},
++        {QStringLiteral("fastforwardRender"), m_context->config.sc.fastforward_render},
++        {QStringLiteral("recording"), m_context->config.sc.recording},
++        {QStringLiteral("movieLoaded"), !m_context->config.moviefile.empty()},
++        {QStringLiteral("moviePath"), QString::fromStdString(m_context->config.moviefile.string())},
++        {QStringLiteral("gamePath"), QString::fromStdString(m_context->gamepath.string())},
++        {QStringLiteral("gameArgs"), QString::fromStdString(m_context->config.gameargs)},
++        {QStringLiteral("authors"), QString::fromStdString(movie.header->authors)},
++        {QStringLiteral("initialFpsNum"), static_cast<int>(m_context->config.sc.initial_framerate_num)},
++        {QStringLiteral("initialFpsDen"), static_cast<int>(m_context->config.sc.initial_framerate_den)},
++        {QStringLiteral("initialElapsedSec"), static_cast<int>(m_context->config.sc.initial_time_sec)},
++        {QStringLiteral("initialElapsedNsec"), static_cast<int>(m_context->config.sc.initial_time_nsec)},
++        {QStringLiteral("initialRealSec"), static_cast<int>(m_context->config.sc.initial_monotonic_time_sec)},
++        {QStringLiteral("initialRealNsec"), static_cast<int>(m_context->config.sc.initial_monotonic_time_nsec)},
++        {QStringLiteral("skipSettings"), movie.header->skipLoadSettings},
++        {QStringLiteral("autoRestart"), m_context->config.auto_restart},
++        {QStringLiteral("pauseFrame"), static_cast<double>(m_context->pause_frame)},
++        {QStringLiteral("seekFrame"), static_cast<double>(m_context->seek_frame)},
++        {QStringLiteral("rootFrame"), static_cast<double>(SaveStateList::rootStateFramecount())},
++        {QStringLiteral("savestateFrames"), savestateFrames},
++        {QStringLiteral("mouseRelative"), m_context->config.sc.mouse_mode_relative},
++        {QStringLiteral("encodeRunning"), m_context->config.sc.av_dumping},
++        {QStringLiteral("editorRevision"), static_cast<double>(m_editorRevision)},
++    };
++}
++
++QJsonObject IpcBridge::dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                                QString *errorCode, QString *errorMessage, bool *recoverable)
++{
++    auto fail = [&](const QString &code, const QString &message, bool canRecover = true) {
++        *ok = false;
++        *errorCode = code;
++        *errorMessage = message;
++        *recoverable = canRecover;
++        return QJsonObject{};
++    };
++
++    if (command == QStringLiteral("state"))
++        return handleState();
++
++    if (command == QStringLiteral("session.prepare")) {
++        if (m_context->status != Context::INACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Cannot prepare session while active"));
++        if (request.contains(QStringLiteral("args"))) {
++            const QString args = request.value(QStringLiteral("args")).toString();
++            m_context->config.gameargs = args.toStdString();
++            m_mainWindow->cmdOptions->setEditText(args);
++        }
++        const bool movieEnabled = request.value(QStringLiteral("movieEnabled")).toBool(true);
++        const bool recording = request.value(QStringLiteral("recording")).toBool(true);
++        if (!movieEnabled) {
++            m_context->config.sc.recording = SharedConfig::NO_RECORDING;
++            m_context->config.moviefile.clear();
++            m_mainWindow->moviePath->clear();
++        } else {
++            const QString moviePath = request.value(QStringLiteral("movie")).toString();
++            m_context->config.moviefile = moviePath.toStdString();
++            m_mainWindow->moviePath->setText(moviePath);
++            m_context->config.sc.recording = recording
++                ? SharedConfig::RECORDING_WRITE
++                : SharedConfig::RECORDING_READ;
++            if (recording)
++                m_mainWindow->movieRecording->setChecked(true);
++            else
++                m_mainWindow->moviePlayback->setChecked(true);
++        }
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("session.arguments")) {
++        const QString args = request.value(QStringLiteral("arguments")).toString();
++        m_context->config.gameargs = args.toStdString();
++        m_mainWindow->cmdOptions->setEditText(args);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("session.shutdown")) {
++        QCoreApplication::quit();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.start")) {
++        if (m_context->status != Context::INACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Game is already running"));
++        const QString overwritePath = request.value(QStringLiteral("overwritePath")).toString();
++        const QString moviePath = QString::fromStdString(m_context->config.moviefile.string());
++        if (m_context->config.sc.recording == SharedConfig::RECORDING_WRITE
++            && !moviePath.isEmpty() && QFileInfo::exists(moviePath) && overwritePath != moviePath) {
++            return QJsonObject{{QStringLiteral("confirmOverwrite"), moviePath}};
++        }
++        const QString debug = request.value(QStringLiteral("debug")).toString();
++        if (debug == QStringLiteral("gdb"))
++            m_mainWindow->launchGdbAction->trigger();
++        else if (debug == QStringLiteral("lldb"))
++            m_mainWindow->launchLldbAction->trigger();
++        else if (debug == QStringLiteral("strace"))
++            m_mainWindow->launchStraceAction->trigger();
++        else
++            m_mainWindow->launchButton->click();
++        return QJsonObject{{QStringLiteral("started"), m_context->status != Context::INACTIVE}};
++    }
++
++    if (command == QStringLiteral("control.attach")) {
++        const QString debug = request.value(QStringLiteral("debug")).toString();
++        if (debug == QStringLiteral("gdb"))
++            m_mainWindow->launchGdbAction->trigger();
++        else if (debug == QStringLiteral("lldb"))
++            m_mainWindow->launchLldbAction->trigger();
++        else if (debug == QStringLiteral("strace"))
++            m_mainWindow->launchStraceAction->trigger();
++        else
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Unknown debugger mode"));
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.stop")) {
++        if (m_context->status == Context::ACTIVE)
++            m_mainWindow->stopButton->click();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.forceStop")) {
++        if (m_context->status != Context::QUITTING)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("forceStop is only allowed while QUITTING"));
++        m_mainWindow->stopButton->click();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.pause")) {
++        const bool paused = request.value(QStringLiteral("paused")).toBool(true);
++        m_context->config.sc.running = !paused;
++        m_context->config.sc_modified = true;
++        m_mainWindow->pauseCheck->setChecked(paused);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.fastforward")) {
++        const bool on = request.value(QStringLiteral("on")).toBool(false);
++        m_context->config.sc.fastforward = on;
++        m_context->config.sc_modified = true;
++        m_mainWindow->fastForwardCheck->setChecked(on);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.fastforwardMode")) {
++        const int mode = request.value(QStringLiteral("mode")).toInt();
++        m_context->config.sc.fastforward_mode = mode;
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.fastforwardRender")) {
++        const int render = request.value(QStringLiteral("render")).toInt();
++        triggerActionByData(m_mainWindow->fastforwardRenderGroup, render);
++        m_context->config.sc.fastforward_render = render;
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.speed")) {
++        const int divisor = request.value(QStringLiteral("divisor")).toInt(1);
++        triggerActionByData(m_mainWindow->slowdownGroup, divisor);
++        m_context->config.sc.speed_divisor = divisor;
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.runToFrame") || command == QStringLiteral("control.seek")) {
++        const qint64 target = static_cast<qint64>(request.value(QStringLiteral("frame")).toDouble(-1));
++        if (target < 0)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Target frame must be >= 0"));
++        m_context->seek_frame = static_cast<uint64_t>(target);
++        m_context->config.sc.fastforward = true;
++        m_context->config.sc.running = true;
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.save")) {
++        triggerSlotAction(m_mainWindow->saveStateGroup, request.value(QStringLiteral("slot")).toInt());
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.load")) {
++        triggerSlotAction(m_mainWindow->loadStateGroup, request.value(QStringLiteral("slot")).toInt());
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.loadBranch")) {
++        triggerSlotAction(m_mainWindow->loadBranchGroup, request.value(QStringLiteral("slot")).toInt());
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.autoRestart")) {
++        const bool on = request.value(QStringLiteral("on")).toBool(false);
++        m_context->config.auto_restart = on;
++        m_mainWindow->autoRestartAction->setChecked(on);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.pauseAtFrame")) {
++        const qint64 frame = static_cast<qint64>(request.value(QStringLiteral("frame")).toDouble(0));
++        m_context->pause_frame = frame > 0 ? static_cast<uint64_t>(frame) : 0;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.setRealtime")) {
++        m_context->new_realtime_sec = static_cast<int64_t>(request.value(QStringLiteral("sec")).toDouble(0));
++        m_context->new_realtime_nsec = static_cast<int64_t>(request.value(QStringLiteral("nsec")).toDouble(0));
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.screenshot")) {
++        const QString path = request.value(QStringLiteral("path")).toString();
++        if (!path.isEmpty())
++            m_context->config.screenshotfile = path.toStdString();
++        m_mainWindow->screenshotAction->trigger();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("control.encode")) {
++        m_mainWindow->toggleEncodeAction->trigger();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("input.mouseRelative")) {
++        const bool on = request.value(QStringLiteral("on")).toBool(false);
++        m_context->config.sc.mouse_mode_relative = on;
++        m_context->config.sc_modified = true;
++        m_mainWindow->mouseModeAction->setChecked(on);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.author")) {
++        const QString author = request.value(QStringLiteral("value")).toString();
++        m_mainWindow->gameLoop->movie.header->authors = author.toStdString();
++        m_mainWindow->authorField->setText(author);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.initial")) {
++        const int fpsNum = request.value(QStringLiteral("fpsNum")).toInt(60);
++        const int fpsDen = request.value(QStringLiteral("fpsDen")).toInt(1);
++        if (fpsNum <= 0 || fpsDen <= 0)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Framerate numerator and denominator must be > 0"));
++        m_context->config.sc.initial_framerate_num = static_cast<unsigned int>(fpsNum);
++        m_context->config.sc.initial_framerate_den = static_cast<unsigned int>(fpsDen);
++        m_context->config.sc.initial_time_sec = static_cast<int64_t>(request.value(QStringLiteral("elapsedSec")).toDouble(0));
++        m_context->config.sc.initial_time_nsec = static_cast<int64_t>(request.value(QStringLiteral("elapsedNsec")).toDouble(0));
++        m_context->config.sc.initial_monotonic_time_sec = static_cast<int64_t>(request.value(QStringLiteral("realSec")).toDouble(0));
++        m_context->config.sc.initial_monotonic_time_nsec = static_cast<int64_t>(request.value(QStringLiteral("realNsec")).toDouble(0));
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.skipSettings")) {
++        m_mainWindow->gameLoop->movie.header->skipLoadSettings = request.value(QStringLiteral("on")).toBool(false);
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.recording")) {
++        const bool recording = request.value(QStringLiteral("recording")).toBool(true);
++        m_context->config.sc.recording = recording ? SharedConfig::RECORDING_WRITE : SharedConfig::RECORDING_READ;
++        m_context->config.sc_modified = true;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.save")) {
++        const int rc = m_mainWindow->gameLoop->movie.saveMovie();
++        if (rc < 0)
++            return fail(QStringLiteral("request_rejected"), QString::fromUtf8(MovieFile::errorString(rc)));
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.export")) {
++        const QString path = request.value(QStringLiteral("path")).toString();
++        if (path.isEmpty())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Export path is required"));
++        const int rc = m_mainWindow->gameLoop->movie.saveMovie(std::filesystem::path(path.toStdString()));
++        if (rc < 0)
++            return fail(QStringLiteral("request_rejected"), QString::fromUtf8(MovieFile::errorString(rc)));
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.open")) {
++        const QString path = request.value(QStringLiteral("path")).toString();
++        if (path.isEmpty())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Movie path is required"));
++        const int rc = m_mainWindow->gameLoop->movie.loadMovie(std::filesystem::path(path.toStdString()));
++        if (rc < 0)
++            return fail(QStringLiteral("request_rejected"), QString::fromUtf8(MovieFile::errorString(rc)));
++        m_context->config.moviefile = path.toStdString();
++        ++m_editorRevision;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("movie.annotations.get")) {
++        return QJsonObject{{QStringLiteral("text"),
++                            QString::fromStdString(m_mainWindow->gameLoop->movie.annotations->text)}};
++    }
++
++    if (command == QStringLiteral("movie.annotations.set")) {
++        m_mainWindow->gameLoop->movie.annotations->text = request.value(QStringLiteral("text")).toString().toStdString();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("markers.list")) {
++        QJsonArray markers;
++        for (const auto &entry : m_mainWindow->gameLoop->movie.editor->markers) {
++            markers.append(QJsonObject{
++                {QStringLiteral("frame"), entry.first},
++                {QStringLiteral("text"), QString::fromStdString(entry.second)},
++            });
++        }
++        return QJsonObject{{QStringLiteral("markers"), markers}};
++    }
++
++    if (command == QStringLiteral("markers.add")) {
++        const int frame = request.value(QStringLiteral("frame")).toInt(-1);
++        if (frame < 0)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Marker frame must be >= 0"));
++        m_mainWindow->gameLoop->movie.editor->markers[frame] =
++            request.value(QStringLiteral("text")).toString().toStdString();
++        ++m_editorRevision;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("markers.remove")) {
++        m_mainWindow->gameLoop->movie.editor->markers.erase(request.value(QStringLiteral("frame")).toInt(-1));
++        ++m_editorRevision;
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.setVisible"))
++        return QJsonObject{};
++
++    return fail(QStringLiteral("capability_unsupported"),
++                QStringLiteral("Command is not supported by the minimal official-base IPC bridge: %1").arg(command),
++                true);
++}
+diff --git a/src/program/IpcBridge.h b/src/program/IpcBridge.h
+new file mode 100644
+index 00000000..79fb95ff
+--- /dev/null
++++ b/src/program/IpcBridge.h
+@@ -0,0 +1,72 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef LIBTAS_IPCBRIDGE_H_INCLUDED
++#define LIBTAS_IPCBRIDGE_H_INCLUDED
++
++#include <QtCore/QByteArray>
++#include <QtCore/QJsonObject>
++#include <QtCore/QObject>
++#include <QtCore/QSocketNotifier>
++#include <QtCore/QString>
++
++#include <string>
++
++struct Context;
++class MainWindow;
++
++/* Minimal, self-contained Unix socket JSON-RPC adapter implementing TasUI IPC v1.
++ * Keeps upstream libTAS internals decoupled from external frontends without modifying
++ * src/library/, src/shared/, ramsearch/, lua/, or native Qt UI dialogs. */
++class IpcBridge final : public QObject
++{
++    Q_OBJECT
++
++public:
++    IpcBridge(Context *context, MainWindow *mainWindow, const std::string &socketPath,
++              QObject *parent = nullptr);
++    ~IpcBridge() override;
++
++    bool start(QString *errorMessage = nullptr);
++
++private:
++    void onNewConnection();
++    void onClientReadable();
++    void closeClient();
++    void sendJson(const QJsonObject &message);
++    void handleRequest(const QJsonObject &request);
++
++    QJsonObject handleHello(const QJsonObject &request);
++    QJsonObject handleState() const;
++    QJsonObject dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                         QString *errorCode, QString *errorMessage, bool *recoverable);
++    QJsonObject makeError(const QString &code, const QString &message, bool recoverable = true) const;
++
++    Context *m_context = nullptr;
++    MainWindow *m_mainWindow = nullptr;
++    std::string m_socketPath;
++    int m_serverFd = -1;
++    int m_clientFd = -1;
++    QSocketNotifier *m_serverNotifier = nullptr;
++    QSocketNotifier *m_clientNotifier = nullptr;
++    QByteArray m_readBuffer;
++    quint64 m_editorRevision = 1;
++};
++
++#endif
+diff --git a/src/program/Makefile.am b/src/program/Makefile.am
+index 91c949f5..2ba09eea 100644
+--- a/src/program/Makefile.am
++++ b/src/program/Makefile.am
+@@ -3,6 +3,7 @@ bin_PROGRAMS = libTAS
+ libTAS_QTSOURCES = \
+     GameEvents.h \
+     GameLoop.h \
++    IpcBridge.h \
+     movie/MovieFileChangeLog.h \
+     movie/MovieFileInputs.h \
+     lua/Print.h \
+@@ -84,6 +85,7 @@ libTAS_SOURCES = \
+     GameEventsXcb.cpp \
+     GameLoop.cpp \
+     GameThread.cpp \
++    IpcBridge.cpp \
+     KeyMapping.cpp \
+     KeyMappingXcb.cpp \
+     main.cpp \
+diff --git a/src/program/main.cpp b/src/program/main.cpp
+index b942cf36..7f7cf095 100644
+--- a/src/program/main.cpp
++++ b/src/program/main.cpp
+@@ -21,6 +21,7 @@
+ #include "ui/MainWindow.h"
+ #include "ui/InputEditorWindow.h"
+ #include "Context.h"
++#include "IpcBridge.h"
+ #include "lua/Main.h"
+ #include "lua/Callbacks.h"
+ #include "KeyMapping.h"
+@@ -48,6 +49,7 @@
+ #include <linux/sched.h>
+ #include <sys/syscall.h>
+ #include <filesystem>
++#include <memory>
+ 
+ #if defined(__APPLE__) && defined(__MACH__)
+ #include <mach-o/dyld.h> // _NSGetExecutablePath
+@@ -102,6 +104,7 @@ static void print_usage(void)
+     std::cout << "  -i, --input-editor      Open Input Editor window at startup" << std::endl;
+     std::cout << "  -L, --lua-console       Open Lua Console window at startup" << std::endl;
+     std::cout << "  -s, --set KEY=VALUE     Override any config setting (KEY matches ini key names)" << std::endl;
++    std::cout << "      --ipc SOCKET        Enable TasUI v1 JSON IPC server on the given Unix socket" << std::endl;
+     std::cout << "  -h, --help              Show this message" << std::endl;
+ }
+ 
+@@ -128,6 +131,7 @@ int main(int argc, char **argv)
+     bool test_mode = false;
+     int recordingmode = SharedConfig::RECORDING_WRITE;
+     std::vector<std::pair<std::string,std::string>> pending_cli_settings;
++    std::string ipcSocketPath;
+ 
+     static struct option long_options[] =
+     {
+@@ -143,6 +147,7 @@ int main(int argc, char **argv)
+         {"input-editor", no_argument, nullptr, 'i'},
+         {"lua-console", no_argument, nullptr, 'L'},
+         {"set", required_argument, nullptr, 's'},
++        {"ipc", required_argument, nullptr, 'I'},
+         {nullptr, 0, nullptr, 0}
+     };
+     int option_index = 0;
+@@ -213,6 +218,9 @@ int main(int argc, char **argv)
+                 pending_cli_settings.emplace_back(arg.substr(0, eq), arg.substr(eq + 1));
+                 break;
+             }
++            case 'I':
++                ipcSocketPath = optarg;
++                break;
+             default:
+                 return 1;
+         }
+@@ -411,7 +419,18 @@ int main(int argc, char **argv)
+     std::locale::global(std::locale::classic());
+ 
+     MainWindow mainWin(&context);
+-    mainWin.show();
++    std::unique_ptr<IpcBridge> ipcBridge;
++    if (!ipcSocketPath.empty()) {
++        ipcBridge = std::make_unique<IpcBridge>(&context, &mainWin, ipcSocketPath);
++        QString ipcError;
++        if (!ipcBridge->start(&ipcError)) {
++            std::cerr << "Cannot start IPC server on " << ipcSocketPath << ": "
++                      << ipcError.toStdString() << std::endl;
++            return 1;
++        }
++    } else {
++        mainWin.show();
++    }
+ 
+     if (openInputEditor) {
+         mainWin.showInputEditorWindow();
+-- 
+2.56.1
+

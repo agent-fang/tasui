@@ -7,7 +7,7 @@ import "../.."
 Item {
     id: root
     property var backend
-    readonly property bool inactive: backend && backend.connected && backend.state.status === 0
+    readonly property bool inactive: backend && backend.connected && backend.state.statusName === "inactive"
     property int selectedRow: -1
 
     function open() { dialog.open() }

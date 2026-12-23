@@ -38,7 +38,7 @@ static int launchPeer(const QString &path)
     QObject::connect(&server, &QLocalServer::newConnection, &server, [&] {
         auto *peer = server.nextPendingConnection();
         QObject::connect(peer, &QLocalSocket::readyRead, peer,
-                         [peer, ready = false, status = 0, window = 0]() mutable {
+                         [peer, ready = false, status = 0, window = 0, frame = 0]() mutable {
             while (peer->canReadLine()) {
                 const auto request = QJsonDocument::fromJson(peer->readLine()).object();
                 const auto command = request.value("cmd").toString();
@@ -54,12 +54,20 @@ static int launchPeer(const QString &path)
                     status = 2;
                     window = 42;
                     reply["result"] = QJsonObject{{"started", ready}};
+                } else if (command == "control.runToFrame") {
+                    if (!ready || request.value("frame").toInt() != frame + 1) {
+                        reply["ok"] = false;
+                        reply["error"] = "frame step must leave the game paused on the next frame";
+                    } else {
+                        ++frame;
+                    }
                 } else if (command == "control.stop") {
                     status = 3;
                 } else if (command == "control.forceStop") {
                     status = 0;
                 } else if (command == "state") {
-                    reply["result"] = QJsonObject{{"status", status}, {"gameWindowId", window}};
+                    reply["result"] = QJsonObject{{"status", status}, {"gameWindowId", window},
+                                                  {"paused", ready}, {"frame", frame}};
                     if (status == 0)
                         window = 0;
                 } else if (command == "session.shutdown") {
@@ -101,6 +109,18 @@ static bool checkLaunchSettings(const QString &runtime, const QString &game)
         return false;
     backend.startSession({{"game", game}, {"fpsNum", 60}, {"movieEnabled", false}});
     if (!waitUntil([&] { return !backend.sessionStarting() && backend.state().value("status").toInt() == 2; }))
+        return false;
+
+    backend.frameAdvance();
+    if (!waitUntil([&] { return backend.state().value("paused").toBool()
+                               && backend.state().value("frame").toInt() == 1; }))
+        return false;
+    backend.pause(false);
+    if (!waitUntil([&] { return !backend.state().value("paused").toBool(); }))
+        return false;
+    backend.frameAdvance();
+    if (!waitUntil([&] { return backend.state().value("paused").toBool()
+                               && backend.state().value("frame").toInt() == 2; }))
         return false;
 
     backend.stopGame();
@@ -249,6 +269,7 @@ int main(int argc, char *argv[])
                 {QStringLiteral("buttons"), 0},
             });
         bool controllerSetSeen = false;
+        int hktasPauseCount = 0;
         QObject::connect(&server, &QLocalServer::newConnection, &server, [&] {
             peer = server.nextPendingConnection();
             QObject::connect(peer, &QLocalSocket::readyRead, &server, [&] {
@@ -262,6 +283,9 @@ int main(int argc, char *argv[])
                     if (command == QStringLiteral("settings.runtime.set")) {
                         savedSettings = request.value(QStringLiteral("settings")).toObject();
                         setSeen = true;
+                    } else if (command == QStringLiteral("control.pause")) {
+                        if (request.value(QStringLiteral("paused")).toBool())
+                            ++hktasPauseCount;
                     } else if (command == QStringLiteral("settings.runtime.get")) {
                         getSeen = true;
                         response.insert(QStringLiteral("result"), savedSettings);
@@ -360,6 +384,36 @@ int main(int argc, char *argv[])
                     && state.value(QStringLiteral("buttons")).toInt() == 16385;
             })) {
             std::fprintf(stderr, "controller input edits did not round-trip\n");
+            return 1;
+        }
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:INIT] version=1.0.0 game=1.4.3.2 enabled=1 k=15 sentinel=Verify"));
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:FRAME] f=1895 h=43DF91AFF7F49984 sc=Tutorial_01 rc=257"));
+        if (!backend.hktasStatus().value(QStringLiteral("active")).toBool()
+            || backend.hktasStatus().value(QStringLiteral("scene")).toString() != QStringLiteral("Tutorial_01")
+            || backend.hktasStatus().value(QStringLiteral("state")).toString() != QStringLiteral("ok")) {
+            std::fprintf(stderr, "HKTAS status did not update on init/frame\n");
+            return 1;
+        }
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:DESYNC] f=1896 firstDiff=heroPos expected=1 actual=2"));
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:PAUSE] f=1896 reason=SENTINEL_DESYNC detail=heroPos"));
+        if (!waitUntil([&] {
+                return hktasPauseCount == 1
+                    && backend.hktasStatus().value(QStringLiteral("state")).toString() == QStringLiteral("desync")
+                    && backend.alertText().contains(QStringLiteral("heroPos"));
+            })) {
+            std::fprintf(stderr, "HKTAS desync alert or IPC pause did not fire\n");
+            return 1;
+        }
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:INIT] game=1.4.3.2 enabled=1 k=15 sentinel=Record"));
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:ERROR] BARRIER_OVERRUN scene=Fungus2_26 currentFrame=1968 k=15"));
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:PAUSE] f=1968 reason=BARRIER_OVERRUN detail=Fungus2_26"));
+        const auto failure = backend.hktasStatus();
+        backend.ingestHktasLine(QStringLiteral("[HKTAS:ERROR] BARRIER_OVERRUN_RECOVERED scene=Fungus2_26 actualElapsed=24 k=15"));
+        if (!waitUntil([&] { return hktasPauseCount == 2; })
+            || failure.value(QStringLiteral("state")) != QStringLiteral("overrun")
+            || backend.hktasStatus() != failure
+            || !backend.alertText().contains(QStringLiteral("Fungus2_26"))) {
+            std::fprintf(stderr, "HKTAS loading failure was lost or did not pause the next game\n");
             return 1;
         }
     }

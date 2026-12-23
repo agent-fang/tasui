@@ -2,6 +2,7 @@
 #define TASUI_INPUTMODEL_H
 
 #include <QAbstractTableModel>
+#include <QHash>
 #include <QStringList>
 #include <QVariantList>
 #include <QVector>
@@ -11,6 +12,7 @@
 class InputModel : public QAbstractTableModel
 {
     Q_OBJECT
+    Q_PROPERTY(QVariantList savestateFrames READ savestateFrames NOTIFY savestateFramesChanged)
 
 public:
     enum Roles {
@@ -29,6 +31,8 @@ public:
 
     bool applyMeta(int frameCount, const QVariantList &columns);
     void applyRows(int start, const QVariantList &rows);
+    void setSavestateFrames(QVariantList frames);
+    QVariantList savestateFrames() const { return m_savestateFrames; }
     void clear();
 
     int frameCount() const { return m_frameCount; }
@@ -41,6 +45,9 @@ public:
     Q_INVOKABLE int frames() const { return m_frameCount; }
     Q_INVOKABLE bool columnFlag(int column, const QString &flag) const;
     Q_INVOKABLE void setColumnFlag(int column, const QString &flag, bool on);
+
+signals:
+    void savestateFramesChanged();
 
 private:
     struct Column {
@@ -61,6 +68,8 @@ private:
 
     QVector<Column> m_columns;
     QVector<QVector<int>> m_rows;
+    QVariantList m_savestateFrames;
+    QHash<int, QString> m_savestateLabels;
     int m_frameCount = 0;
     static constexpr int ExtraRows = 10;
     bool m_hasMovie = false;

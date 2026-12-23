@@ -2,8 +2,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
+if ! pkg-config --exists hyprland; then
+    echo "error: Hyprland development headers not found (pkg-config 'hyprland')" >&2
+    exit 1
+fi
 read -r -a cflags <<< "$(pkg-config --cflags hyprland)"
 read -r -a libs <<< "$(pkg-config --libs wayland-server)"
+prefix="$(pkg-config --variable=prefix hyprland)"
+if [[ -f "$prefix/hyprland/src/desktop/view/window/Window.hpp" ]]; then
+    api="window-backend (0.57+)"
+else
+    api="legacy (<=0.56)"
+fi
 "${CXX:-c++}" -std=c++23 -O2 -fPIC -shared -fno-gnu-unique "${cflags[@]}" \
     hyprland/preview.cpp -o build/hyprland-preview.so "${libs[@]}"
-printf 'built: %s\n' build/hyprland-preview.so
+printf 'built: %s (Hyprland %s headers, %s API)\n' build/hyprland-preview.so "$(pkg-config --modversion hyprland)" "$api"

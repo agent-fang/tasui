@@ -7,6 +7,7 @@ Rectangle {
     id: statusBar
 
     property var sessionState
+    property var hktasStatus
     property string screenshotPath
     property bool hasNotices
     signal noticesRequested()
@@ -16,7 +17,7 @@ Rectangle {
     color: theme.background
 
     function currentTimeText() {
-        if (sessionState.status === undefined || sessionState.status === 0
+        if (sessionState.statusName === undefined || sessionState.statusName === "inactive"
                 || sessionState.currentTimeSec === undefined || sessionState.currentTimeSec === null)
             return qsTr("Current time: -")
         const sec = sessionState.currentTimeSec
@@ -33,7 +34,7 @@ Rectangle {
 
     function fpsText() {
         const denominator = sessionState.currentFpsDen ?? 0
-        if (sessionState.status === undefined || sessionState.status === 0 || denominator <= 0)
+        if (sessionState.statusName === undefined || sessionState.statusName === "inactive" || denominator <= 0)
             return qsTr("Current FPS: - / -")
         return qsTr("Current FPS: %1 / %2")
                 .arg(sessionState.currentFpsNum ?? 0).arg(denominator)
@@ -53,9 +54,9 @@ Rectangle {
 
             Label {
                 visible: text.length > 0
-                text: statusBar.sessionState.recording === 1
+                text: statusBar.sessionState.recordingName === "recording"
                       ? qsTr("Recording")
-                      : (statusBar.sessionState.recording === 2 ? qsTr("Playback") : "")
+                      : (statusBar.sessionState.recordingName === "playback" ? qsTr("Playback") : "")
                 font.pixelSize: theme.fontSizeCaption
             }
             Label {
@@ -76,6 +77,16 @@ Rectangle {
             }
             Label {
                 text: qsTr("Rerecord count: %1").arg(statusBar.sessionState.rerecords ?? 0)
+                font.pixelSize: theme.fontSizeCaption
+            }
+            Label {
+                objectName: "hktasStatusLabel"
+                visible: text.length > 0
+                text: statusBar.hktasStatus && statusBar.hktasStatus.active === true
+                      ? (statusBar.hktasStatus.summaryText ?? "")
+                      : ""
+                color: statusBar.hktasStatus && statusBar.hktasStatus.state !== "ok"
+                       ? theme.accent : theme.foreground
                 font.pixelSize: theme.fontSizeCaption
             }
             Label {

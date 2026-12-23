@@ -697,6 +697,26 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                     } else {
                         evidence["settingsTab"] = page;
                     }
+                } else if (name == "input-mapping") {
+                    const auto showsMapping = [&](const char *label, const QString &binding) {
+                        const QString actionText = backend.translateDisplay(QString::fromLatin1(label));
+                        auto *action = findItem(popupItem(dialog), [&](QQuickItem *item) {
+                            return item->property("text").toString() == actionText && !visibleRect(item).isEmpty();
+                        });
+                        if (!action)
+                            return false;
+                        const auto siblings = action->parentItem()->childItems();
+                        return std::any_of(siblings.begin(), siblings.end(), [&](QQuickItem *item) {
+                            const QVariant text = item->property("text");
+                            return item != action && text.isValid() && text.toString() == binding
+                                && (binding.isEmpty() || !visibleRect(item).isEmpty());
+                        });
+                    };
+                    if (!waitFor([&] {
+                            return showsMapping("Save State 1", "Shift+F1") && showsMapping("Load State 1", "F1")
+                                && showsMapping("Toggle Read/Write", {});
+                        }))
+                        fail(name, "mapping column did not show the save/load bindings and a blank unbound row");
                 } else if (name == "input-events" || name == "executable-options" || name == "encode") {
                     const char *property = name == "executable-options" ? "ready" : "loaded";
                     if (!waitFor([&] { return dialog->property(property).toBool(); }))
@@ -761,19 +781,19 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
         table->setProperty("contentX", 0);
         table->setProperty("contentY", 0);
         settle(window);
-        backend.frameAdvance();
+        backend.runToFrame(47);
         if (!waitFor([&] { return playheadVisible(47, true); }))
             fail("input playhead", "recorded frame did not scroll into view with a distinct highlight");
-        backend.frameAdvance();
+        backend.runToFrame(48);
         if (!waitFor([&] { return playheadVisible(48, false); }))
             fail("input playhead", "advancing to the end did not highlight the next frame");
-        backend.frameAdvance();
+        backend.runToFrame(122);
         if (!waitFor([&] {
                 return playheadVisible(122, false) && backend.inputModel()->valueAt(121, 3) == -1597
                     && backend.inputModel()->valueAt(0, 3) == -1234;
             }))
             fail("input playhead", "growing the movie did not keep the playhead visible with its input history");
-        backend.frameAdvance();
+        backend.runToFrame(12345);
         if (!waitFor([&] {
                 auto *cell = frameCell(12345, 1);
                 auto *number = findItem(cell, [](QQuickItem *item) {
@@ -783,6 +803,92 @@ static int dumpGeometry(QQuickWindow *window, Backend &backend, const QString &p
                     && sceneRect(cell).contains(sceneRect(number)) && !number->property("truncated").toBool();
             }))
             fail("input playhead", "five-digit frame number did not fit in its visible, highlighted cell");
+
+        const auto hasSlotMarker = [&](int frame, const QString &label) {
+            auto *cell = frameCell(frame, 0);
+            return findItem(cell, [&](QQuickItem *item) {
+                const auto text = item->property("text");
+                return text.isValid() && text.toString() == label
+                    && (label.isEmpty() || sceneRect(cell).contains(sceneRect(item)));
+            }) != nullptr;
+        };
+        if (!waitFor([&] { return hasSlotMarker(12344, "5, 10") && hasSlotMarker(12345, {}); }))
+            fail("savestates", "saved slots did not appear together on the stored frame");
+
+        const auto control = [](QQuickItem *scope, const char *type, const char *label) {
+            const QString text = QCoreApplication::translate("Main", label);
+            return findItem(scope, [&](QQuickItem *item) {
+                return item->inherits(type) && item->property("text").toString() == text;
+            });
+        };
+        auto *runButton = namedItem(window, QLatin1String("runToFrameButton"));
+        auto *stateBar = namedItem(window, QLatin1String("editorStateMenuBar"));
+        auto *previous = control(editorBar, "QQuickMenuBarItem", "Options");
+        const auto follows = [](QQuickItem *item, QQuickItem *previous) {
+            return item && previous && (sceneRect(item).top() >= sceneRect(previous).bottom() - 0.6
+                || (qAbs(sceneRect(item).top() - sceneRect(previous).top()) <= 0.6
+                    && sceneRect(item).left() >= sceneRect(previous).right() - 0.6));
+        };
+        if (!follows(runButton, previous))
+            fail("run-to-frame", "Run was not after Options");
+        previous = runButton;
+        const auto selectSlot = [&](const char *title, int slot, int frame) {
+            auto *button = control(stateBar, "QQuickMenuBarItem", title);
+            auto *menu = button ? objectProperty(button, "menu") : nullptr;
+            const auto item = [&](const QString &label) {
+                return findItem(popupItem(menu), [&](QQuickItem *candidate) {
+                    return candidate->inherits("QQuickMenuItem")
+                        && candidate->property("text").toString() == label;
+                });
+            };
+            if (!follows(button, previous) || !click(button) || !waitFor([&] { return opened(menu); })
+                || menu->property("count").toInt() != 10
+                || !item(QCoreApplication::translate("Main", "Slot %1").arg(1))
+                || !click(item(QCoreApplication::translate("Main", "Slot %1 (%2)").arg(slot).arg(frame)))
+                || !waitFor([&] { return !opened(menu); }))
+                fail(QString::fromLatin1(title), "could not select a slot from the editor menu");
+            closePopup(menu);
+            previous = button;
+        };
+        selectSlot("Save State", 5, 12344);
+        if (!waitFor([&] { return hasSlotMarker(12344, "10") && hasSlotMarker(12345, "5"); }))
+            fail("savestates", "overwriting a slot did not move its marker to the playhead");
+        selectSlot("Load State", 5, 12345);
+        selectSlot("Load Branch", 10, 12344);
+
+        auto *runDialog = window->findChild<QObject *>("runToFrameDialog");
+        auto *target = namedItem(window, QLatin1String("runFrameInput"));
+        const auto openRun = [&] {
+            return click(runButton) && waitFor([&] {
+                target = namedItem(window, QLatin1String("runFrameInput"));
+                return opened(runDialog) && target && target->hasActiveFocus();
+            });
+        };
+        const auto enterFrame = [&](const QString &text) {
+            QKeyEvent input(QEvent::KeyPress, 0, Qt::NoModifier, text);
+            QCoreApplication::sendEvent(window, &input);
+            return target->property("text").toString() == text;
+        };
+        const auto dialogButton = [&](const char *label) {
+            return control(popupItem(runDialog), "QQuickButton", label);
+        };
+        const auto runClosed = [&] { return runDialog && !runDialog->property("visible").toBool(); };
+        if (!openRun() || !enterFrame("2147483648") || !dialogButton("Run") || dialogButton("Run")->isEnabled()
+            || !click(dialogButton("Cancel")) || !waitFor(runClosed)) {
+            fail("run-to-frame", "out-of-range frame was not blocked or Cancel did not close the dialog");
+            closePopup(runDialog);
+        }
+        if (!openRun() || !enterFrame("12500")) {
+            fail("run-to-frame", "could not enter a target frame in the Run dialog");
+        } else {
+            capture("run-to-frame", {runDialog});
+            if (!click(dialogButton("Run")) || !waitFor([&] {
+                    const auto state = backend.state();
+                    return runClosed() && state.value("frame").toInt() == 12500
+                        && state.value("paused").toBool();
+                }))
+                fail("run-to-frame", "the playhead did not stop at the entered frame");
+        }
     }
 
     const QJsonObject data{{"width", window->width()}, {"height", window->height()},

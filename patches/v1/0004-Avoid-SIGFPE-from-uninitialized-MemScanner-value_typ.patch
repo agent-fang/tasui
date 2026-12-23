@@ -1,0 +1,47 @@
+From 1440b89246893eb173c0175413c757fb4be8a4b1 Mon Sep 17 00:00:00 2001
+From: fang <agent_fang@163.com>
+Date: Wed, 23 Dec 2026 18:52:02 +0800
+Subject: [PATCH 4/4] Avoid SIGFPE from uninitialized
+ MemScanner::value_type_size
+
+---
+ src/program/IpcBridgeTools.cpp | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/program/IpcBridgeTools.cpp b/src/program/IpcBridgeTools.cpp
+index 68038989..2e092b61 100644
+--- a/src/program/IpcBridgeTools.cpp
++++ b/src/program/IpcBridgeTools.cpp
+@@ -40,6 +40,9 @@ IpcBridgeTools::IpcBridgeTools(Context *context, MainWindow *mainWindow, QObject
+     , m_mainWindow(mainWindow)
+     , m_scanner(std::make_unique<MemScanner>())
+ {
++    // Upstream MemScanner leaves value_type_size uninitialized until first_scan();
++    // scan_count() divides total_size by value_type_size.
++    m_scanner->value_type_size = 1;
+     if (m_mainWindow && m_mainWindow->gameLoop) {
+         connect(m_mainWindow->gameLoop, &GameLoop::gameInfoChanged, this,
+                 [this](GameInfo info) {
+@@ -160,7 +163,8 @@ QJsonObject IpcBridgeTools::stateSnapshot() const
+         {QStringLiteral("memory"), QJsonObject{
+             {QStringLiteral("active"), m_context->status == Context::ACTIVE},
+             {QStringLiteral("watchCount"), static_cast<int>(m_watches.size())},
+-            {QStringLiteral("scanCount"), static_cast<double>(m_scanner->scan_count())},
++            {QStringLiteral("scanCount"), static_cast<double>(
++                (m_scanner && m_scanner->value_type_size > 0) ? m_scanner->scan_count() : 0)},
+         }},
+     };
+ }
+@@ -326,7 +330,8 @@ QJsonObject IpcBridgeTools::dispatch(const QString &command, const QJsonObject &
+             });
+         }
+         return QJsonObject{
+-            {QStringLiteral("total"), static_cast<double>(m_scanner->scan_count())},
++            {QStringLiteral("total"), static_cast<double>(
++                (m_scanner && m_scanner->value_type_size > 0) ? m_scanner->scan_count() : 0)},
+             {QStringLiteral("rows"), rows},
+         };
+     }
+-- 
+2.56.1
+

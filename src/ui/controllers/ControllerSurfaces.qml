@@ -21,12 +21,12 @@ Item {
     }
     property int selectedRow: -1
     readonly property int controllerCount: backend?.connected ? backend.controllerInputs.length : 0
-    readonly property bool gameActive: backend?.state.status === 2
+    readonly property bool gameActive: backend?.state.statusName === "active"
     onGameActiveChanged: {
         if (!gameActive)
             controllerDialog.close()
     }
-    readonly property bool canEditMapping: backend && backend.connected && backend.state.status === 0
+    readonly property bool canEditMapping: backend && backend.connected && backend.state.statusName === "inactive"
     readonly property bool hasMappingSelection: selectedRow >= 0 && selectedRow < mappingRows.count
 
     Connections {
@@ -99,7 +99,7 @@ Item {
                             elide: Text.ElideRight
                         }
                         Label {
-                            text: root.backend.mappingDisplayBinding(modelData)
+                            text: root.backend.translateDisplay(modelData.binding)
                             color: root.selectedRow === index ? mappingDialog.palette.highlightedText : mappingDialog.palette.text
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
@@ -229,7 +229,7 @@ Item {
                         required property int index
                         readonly property var snapshot: root.backend.controllerInputs[index]
                         readonly property bool editable: !!snapshot?.editable && root.gameActive
-                                                         && root.backend.state.recording !== 2 && controllerDialog.visible
+                                                         && root.backend.state.recordingName !== "playback" && controllerDialog.visible
                         readonly property var displayed: draft ?? (editable && root.backend.state.paused
                                                                     ? snapshot?.override : null) ?? snapshot
                         property var draft: null

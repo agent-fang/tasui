@@ -1,0 +1,131 @@
+From f68dc4a9dedee4d4cc3e92f07d46e7887a12afd0 Mon Sep 17 00:00:00 2001
+From: fang <agent_fang@163.com>
+Date: Wed, 23 Dec 2026 18:49:21 +0800
+Subject: [PATCH 3/4] Fix headless IPC launch blocking, widget sync, and
+ explicit errors
+
+---
+ src/program/IpcBridge.cpp | 53 +++++++++++++++++++++++++++++++++++----
+ src/program/main.cpp      |  2 ++
+ 2 files changed, 50 insertions(+), 5 deletions(-)
+
+diff --git a/src/program/IpcBridge.cpp b/src/program/IpcBridge.cpp
+index 3b154b7e..e3b1229e 100644
+--- a/src/program/IpcBridge.cpp
++++ b/src/program/IpcBridge.cpp
+@@ -34,6 +34,7 @@
+ #include <QtWidgets/QActionGroup>
+ #include <QtWidgets/QCheckBox>
+ #include <QtWidgets/QComboBox>
++#include <QtWidgets/QGroupBox>
+ #include <QtWidgets/QLineEdit>
+ #include <QtWidgets/QPushButton>
+ #include <QtWidgets/QRadioButton>
+@@ -385,10 +386,14 @@ QJsonObject IpcBridge::dispatch(const QString &command, const QJsonObject &reque
+             m_context->config.sc.recording = SharedConfig::NO_RECORDING;
+             m_context->config.moviefile.clear();
+             m_mainWindow->moviePath->clear();
++            if (m_mainWindow->movieBox)
++                m_mainWindow->movieBox->setChecked(false);
+         } else {
+             const QString moviePath = request.value(QStringLiteral("movie")).toString();
+             m_context->config.moviefile = moviePath.toStdString();
+             m_mainWindow->moviePath->setText(moviePath);
++            if (m_mainWindow->movieBox)
++                m_mainWindow->movieBox->setChecked(true);
+             m_context->config.sc.recording = recording
+                 ? SharedConfig::RECORDING_WRITE
+                 : SharedConfig::RECORDING_READ;
+@@ -416,12 +421,34 @@ QJsonObject IpcBridge::dispatch(const QString &command, const QJsonObject &reque
+     if (command == QStringLiteral("control.start")) {
+         if (m_context->status != Context::INACTIVE)
+             return fail(QStringLiteral("invalid_input"), QStringLiteral("Game is already running"));
++        if (m_context->gamepath.empty() || !std::filesystem::exists(m_context->gamepath)) {
++            return fail(QStringLiteral("invalid_input"),
++                        QStringLiteral("Game executable not found: %1")
++                            .arg(QString::fromStdString(m_context->gamepath.string())));
++        }
++        if (m_context->libtaspath.empty() || !std::filesystem::exists(m_context->libtaspath)) {
++            return fail(QStringLiteral("invalid_input"),
++                        QStringLiteral("libtas.so not found at %1. Build src/library or set LIBTAS_SO_PATH.")
++                            .arg(QString::fromStdString(m_context->libtaspath.string())));
++        }
+         const QString overwritePath = request.value(QStringLiteral("overwritePath")).toString();
+         const QString moviePath = QString::fromStdString(m_context->config.moviefile.string());
+         if (m_context->config.sc.recording == SharedConfig::RECORDING_WRITE
+             && !moviePath.isEmpty() && QFileInfo::exists(moviePath) && overwritePath != moviePath) {
+             return QJsonObject{{QStringLiteral("confirmOverwrite"), moviePath}};
+         }
++        if (m_context->config.sc.recording == SharedConfig::RECORDING_READ
++            && (moviePath.isEmpty() || !QFileInfo::exists(moviePath))) {
++            return fail(QStringLiteral("invalid_input"),
++                        QStringLiteral("Playback movie file not found: %1").arg(moviePath));
++        }
++
++        // Prevent hidden modal QMessageBox from confirmDownloadsAllowed() when unset.
++        if (m_context->config.allow_downloads == -1)
++            m_context->config.allow_downloads = 0;
++
++        // Ensure hidden MainWindow controls are enabled and match context before clicking.
++        m_mainWindow->launchButton->setEnabled(true);
+         const QString debug = request.value(QStringLiteral("debug")).toString();
+         if (debug == QStringLiteral("gdb"))
+             m_mainWindow->launchGdbAction->trigger();
+@@ -431,7 +458,12 @@ QJsonObject IpcBridge::dispatch(const QString &command, const QJsonObject &reque
+             m_mainWindow->launchStraceAction->trigger();
+         else
+             m_mainWindow->launchButton->click();
+-        return QJsonObject{{QStringLiteral("started"), m_context->status != Context::INACTIVE}};
++
++        if (m_context->status == Context::INACTIVE) {
++            return fail(QStringLiteral("request_rejected"),
++                        QStringLiteral("libTAS refused to start the game (check stderr/movie/binary arch)."));
++        }
++        return QJsonObject{{QStringLiteral("started"), true}};
+     }
+ 
+     if (command == QStringLiteral("control.attach")) {
+@@ -577,12 +609,23 @@ QJsonObject IpcBridge::dispatch(const QString &command, const QJsonObject &reque
+         const int fpsDen = request.value(QStringLiteral("fpsDen")).toInt(1);
+         if (fpsNum <= 0 || fpsDen <= 0)
+             return fail(QStringLiteral("invalid_input"), QStringLiteral("Framerate numerator and denominator must be > 0"));
++        const int elapsedSec = request.value(QStringLiteral("elapsedSec")).toInt(0);
++        const int elapsedNsec = request.value(QStringLiteral("elapsedNsec")).toInt(0);
++        const int realSec = request.value(QStringLiteral("realSec")).toInt(0);
++        const int realNsec = request.value(QStringLiteral("realNsec")).toInt(0);
+         m_context->config.sc.initial_framerate_num = static_cast<unsigned int>(fpsNum);
+         m_context->config.sc.initial_framerate_den = static_cast<unsigned int>(fpsDen);
+-        m_context->config.sc.initial_time_sec = static_cast<int64_t>(request.value(QStringLiteral("elapsedSec")).toDouble(0));
+-        m_context->config.sc.initial_time_nsec = static_cast<int64_t>(request.value(QStringLiteral("elapsedNsec")).toDouble(0));
+-        m_context->config.sc.initial_monotonic_time_sec = static_cast<int64_t>(request.value(QStringLiteral("realSec")).toDouble(0));
+-        m_context->config.sc.initial_monotonic_time_nsec = static_cast<int64_t>(request.value(QStringLiteral("realNsec")).toDouble(0));
++        m_context->config.sc.initial_time_sec = static_cast<int64_t>(realSec);
++        m_context->config.sc.initial_time_nsec = static_cast<int64_t>(realNsec);
++        m_context->config.sc.initial_monotonic_time_sec = static_cast<int64_t>(elapsedSec);
++        m_context->config.sc.initial_monotonic_time_nsec = static_cast<int64_t>(elapsedNsec);
++        // Mirror into hidden MainWindow spinboxes so applyLaunchTimeSettings() preserves them.
++        m_mainWindow->fpsNumField->setValue(fpsNum);
++        m_mainWindow->fpsDenField->setValue(fpsDen);
++        m_mainWindow->elapsedTimeSec->setValue(elapsedSec);
++        m_mainWindow->elapsedTimeNsec->setValue(elapsedNsec);
++        m_mainWindow->realTimeSec->setValue(realSec);
++        m_mainWindow->realTimeNsec->setValue(realNsec);
+         m_context->config.sc_modified = true;
+         return QJsonObject{};
+     }
+diff --git a/src/program/main.cpp b/src/program/main.cpp
+index 7f7cf095..95150887 100644
+--- a/src/program/main.cpp
++++ b/src/program/main.cpp
+@@ -421,6 +421,8 @@ int main(int argc, char **argv)
+     MainWindow mainWin(&context);
+     std::unique_ptr<IpcBridge> ipcBridge;
+     if (!ipcSocketPath.empty()) {
++        // Headless external UI mode must never block on hidden modal QMessageBox dialogs.
++        context.interactive = false;
+         ipcBridge = std::make_unique<IpcBridge>(&context, &mainWin, ipcSocketPath);
+         QString ipcError;
+         if (!ipcBridge->start(&ipcError)) {
+-- 
+2.56.1
+

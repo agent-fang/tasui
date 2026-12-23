@@ -1,6 +1,7 @@
 #include "inputmodel.h"
 
 #include <QCoreApplication>
+#include <utility>
 
 InputModel::InputModel(QObject *parent)
     : QAbstractTableModel(parent)
@@ -28,13 +29,10 @@ QVariant InputModel::data(const QModelIndex &index, int role) const
         return row < m_frameCount;
     if (column >= m_columns.size() + 2)
         return {};
-    const int value = column == 0 ? (row < m_frameCount ? m_rows.at(row).value(1, -1) : -1)
-                                  : (column == 1 ? row : valueAt(row, column));
-
-    if (role == Qt::DisplayRole)
-        return value;
-    if (role == ValueRole)
-        return value;
+    if (column == 0 && role == Qt::DisplayRole)
+        return m_savestateLabels.value(row);
+    if (role == Qt::DisplayRole || role == ValueRole)
+        return column == 1 ? row : valueAt(row, column);
     return {};
 }
 
@@ -141,7 +139,7 @@ void InputModel::applyRows(int start, const QVariantList &rows)
         bool changed = row.size() != columns;
         if (changed)
             row.resize(columns);
-        for (int c = 1; c < columns; ++c) {
+        for (int c = 2; c < columns; ++c) {
             const int next = c < values.size() ? values.at(c).toInt() : 0;
             if (row[c] != next) {
                 row[c] = next;
@@ -154,9 +152,44 @@ void InputModel::applyRows(int start, const QVariantList &rows)
             lastChanged = frame;
         }
     }
-    if (firstChanged >= 0)
-        emit dataChanged(index(firstChanged, 0), index(lastChanged, columns - 1),
+    if (firstChanged >= 0 && columns > 2)
+        emit dataChanged(index(firstChanged, 2), index(lastChanged, columns - 1),
                          {Qt::DisplayRole, ValueRole});
+}
+
+void InputModel::setSavestateFrames(QVariantList frames)
+{
+    if (m_savestateFrames == frames)
+        return;
+    m_savestateFrames = std::move(frames);
+
+    QHash<int, QString> labels;
+    for (int slot = 0; slot < m_savestateFrames.size(); ++slot) {
+        const int frame = m_savestateFrames.at(slot).toInt();
+        if (frame < 0)
+            continue;
+        QString &label = labels[frame];
+        if (!label.isEmpty())
+            label += QStringLiteral(", ");
+        label += QString::number(slot + 1);
+    }
+
+    const auto previous = std::exchange(m_savestateLabels, std::move(labels));
+    const auto updateFrame = [this](int frame) {
+        if (frame < rowCount()) {
+            const auto cell = index(frame, 0);
+            emit dataChanged(cell, cell, {Qt::DisplayRole});
+        }
+    };
+    for (auto it = previous.cbegin(); it != previous.cend(); ++it) {
+        if (m_savestateLabels.value(it.key()) != it.value())
+            updateFrame(it.key());
+    }
+    for (auto it = m_savestateLabels.cbegin(); it != m_savestateLabels.cend(); ++it) {
+        if (!previous.contains(it.key()))
+            updateFrame(it.key());
+    }
+    emit savestateFramesChanged();
 }
 
 void InputModel::clear()
@@ -167,6 +200,7 @@ void InputModel::clear()
     m_rows.clear();
     m_columns.clear();
     endResetModel();
+    setSavestateFrames({});
 }
 
 int InputModel::columnType(int column) const

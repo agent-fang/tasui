@@ -1,0 +1,1912 @@
+From bf1b12321ba3289cdf045cab494a637796a273fe Mon Sep 17 00:00:00 2001
+From: fang <agent_fang@163.com>
+Date: Wed, 23 Dec 2026 18:25:19 +0800
+Subject: [PATCH 2/4] Add modular IPC adapters for editor, config, inputs, and
+ tools
+
+---
+ src/program/IpcBridge.cpp       |  29 ++
+ src/program/IpcBridge.h         |  10 +
+ src/program/IpcBridgeConfig.cpp | 451 +++++++++++++++++++++++++++++
+ src/program/IpcBridgeConfig.h   |  59 ++++
+ src/program/IpcBridgeEditor.cpp | 484 ++++++++++++++++++++++++++++++++
+ src/program/IpcBridgeEditor.h   |  54 ++++
+ src/program/IpcBridgeInputs.cpp | 199 +++++++++++++
+ src/program/IpcBridgeInputs.h   |  58 ++++
+ src/program/IpcBridgeTools.cpp  | 336 ++++++++++++++++++++++
+ src/program/IpcBridgeTools.h    |  77 +++++
+ src/program/Makefile.am         |   6 +
+ 11 files changed, 1763 insertions(+)
+ create mode 100644 src/program/IpcBridgeConfig.cpp
+ create mode 100644 src/program/IpcBridgeConfig.h
+ create mode 100644 src/program/IpcBridgeEditor.cpp
+ create mode 100644 src/program/IpcBridgeEditor.h
+ create mode 100644 src/program/IpcBridgeInputs.cpp
+ create mode 100644 src/program/IpcBridgeInputs.h
+ create mode 100644 src/program/IpcBridgeTools.cpp
+ create mode 100644 src/program/IpcBridgeTools.h
+
+diff --git a/src/program/IpcBridge.cpp b/src/program/IpcBridge.cpp
+index d99e230e..3b154b7e 100644
+--- a/src/program/IpcBridge.cpp
++++ b/src/program/IpcBridge.cpp
+@@ -58,8 +58,23 @@ QJsonArray advertisedCapabilities()
+         QStringLiteral("core.control"),
+         QStringLiteral("core.frameStep"),
+         QStringLiteral("movie.lifecycle"),
++        QStringLiteral("movie.settings"),
+         QStringLiteral("movie.annotations"),
++        QStringLiteral("encode.config"),
++        QStringLiteral("executable.options"),
++        QStringLiteral("settings.runtime"),
++        QStringLiteral("settings.movie"),
++        QStringLiteral("settings.paths"),
++        QStringLiteral("inputs.editor"),
++        QStringLiteral("inputs.mapping"),
++        QStringLiteral("editor.changeLog"),
++        QStringLiteral("editor.events"),
+         QStringLiteral("markers"),
++        QStringLiteral("controller.inputs"),
++        QStringLiteral("tools.memory"),
++        QStringLiteral("tools.lua"),
++        QStringLiteral("tools.trace"),
++        QStringLiteral("tools.gameInfo"),
+     };
+ }
+ 
+@@ -90,6 +105,10 @@ IpcBridge::IpcBridge(Context *context, MainWindow *mainWindow, const std::string
+     , m_context(context)
+     , m_mainWindow(mainWindow)
+     , m_socketPath(socketPath)
++    , m_editor(std::make_unique<IpcBridgeEditor>(context, mainWindow, [this] { ++m_editorRevision; }))
++    , m_config(std::make_unique<IpcBridgeConfig>(context, mainWindow))
++    , m_inputs(std::make_unique<IpcBridgeInputs>(context, mainWindow, this))
++    , m_tools(std::make_unique<IpcBridgeTools>(context, mainWindow, this))
+ {
+     if (m_mainWindow && m_mainWindow->gameLoop) {
+         connect(m_mainWindow->gameLoop, &GameLoop::alertToShow, this, [this](const QString &msg) {
+@@ -334,6 +353,7 @@ QJsonObject IpcBridge::handleState() const
+         {QStringLiteral("mouseRelative"), m_context->config.sc.mouse_mode_relative},
+         {QStringLiteral("encodeRunning"), m_context->config.sc.av_dumping},
+         {QStringLiteral("editorRevision"), static_cast<double>(m_editorRevision)},
++        {QStringLiteral("tools"), m_tools ? m_tools->stateSnapshot() : QJsonObject{}},
+     };
+ }
+ 
+@@ -648,6 +668,15 @@ QJsonObject IpcBridge::dispatch(const QString &command, const QJsonObject &reque
+     if (command == QStringLiteral("editor.setVisible"))
+         return QJsonObject{};
+ 
++    if (m_editor && m_editor->handles(command))
++        return m_editor->dispatch(command, request, ok, errorCode, errorMessage);
++    if (m_config && m_config->handles(command))
++        return m_config->dispatch(command, request, ok, errorCode, errorMessage);
++    if (m_inputs && m_inputs->handles(command))
++        return m_inputs->dispatch(command, request, ok, errorCode, errorMessage);
++    if (m_tools && m_tools->handles(command))
++        return m_tools->dispatch(command, request, ok, errorCode, errorMessage);
++
+     return fail(QStringLiteral("capability_unsupported"),
+                 QStringLiteral("Command is not supported by the minimal official-base IPC bridge: %1").arg(command),
+                 true);
+diff --git a/src/program/IpcBridge.h b/src/program/IpcBridge.h
+index 79fb95ff..9d5b87c1 100644
+--- a/src/program/IpcBridge.h
++++ b/src/program/IpcBridge.h
+@@ -26,6 +26,12 @@
+ #include <QtCore/QSocketNotifier>
+ #include <QtCore/QString>
+ 
++#include "IpcBridgeConfig.h"
++#include "IpcBridgeEditor.h"
++#include "IpcBridgeInputs.h"
++#include "IpcBridgeTools.h"
++
++#include <memory>
+ #include <string>
+ 
+ struct Context;
+@@ -67,6 +73,10 @@ private:
+     QSocketNotifier *m_clientNotifier = nullptr;
+     QByteArray m_readBuffer;
+     quint64 m_editorRevision = 1;
++    std::unique_ptr<IpcBridgeEditor> m_editor;
++    std::unique_ptr<IpcBridgeConfig> m_config;
++    std::unique_ptr<IpcBridgeInputs> m_inputs;
++    std::unique_ptr<IpcBridgeTools> m_tools;
+ };
+ 
+ #endif
+diff --git a/src/program/IpcBridgeConfig.cpp b/src/program/IpcBridgeConfig.cpp
+new file mode 100644
+index 00000000..3e9f3e68
+--- /dev/null
++++ b/src/program/IpcBridgeConfig.cpp
+@@ -0,0 +1,451 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "IpcBridgeConfig.h"
++
++#include "Context.h"
++#include "GameLoop.h"
++#include "movie/MovieFile.h"
++#include "movie/MovieFileHeader.h"
++#include "ui/MainWindow.h"
++
++#include <QtCore/QJsonArray>
++
++#include <algorithm>
++#include <array>
++
++namespace {
++
++constexpr std::array<int, 26> kLoggingCategoryBits = {
++    LCF_HOOK, LCF_HACKS, LCF_TIMESET, LCF_TIMEGET, LCF_CHECKPOINT, LCF_WAIT,
++    LCF_SLEEP, LCF_SOCKET, LCF_LOCALE, LCF_OGL, LCF_DUMP, LCF_SDL,
++    LCF_WINE, LCF_KEYBOARD, LCF_MOUSE, LCF_JOYSTICK, LCF_SYSTEM, LCF_SOUND,
++    LCF_RANDOM, LCF_SIGNAL, LCF_EVENTS, LCF_WINDOW, LCF_FILEIO, LCF_STEAM,
++    LCF_THREAD, LCF_TIMERS,
++};
++
++int withDebugFlag(int state, int flag, bool enabled)
++{
++    return enabled ? (state | flag) : (state & ~flag);
++}
++
++QJsonObject codecOption(const char *options, bool bitrate)
++{
++    return QJsonObject{
++        {QStringLiteral("options"), QString::fromLatin1(options)},
++        {QStringLiteral("bitrate"), bitrate},
++    };
++}
++
++} // namespace
++
++IpcBridgeConfig::IpcBridgeConfig(Context *context, MainWindow *mainWindow)
++    : m_context(context)
++    , m_mainWindow(mainWindow)
++{
++}
++
++bool IpcBridgeConfig::handles(const QString &command) const
++{
++    return command.startsWith(QStringLiteral("settings."))
++        || command.startsWith(QStringLiteral("executable.options."))
++        || command.startsWith(QStringLiteral("encode.config."))
++        || command.startsWith(QStringLiteral("movie.settings."));
++}
++
++QJsonObject IpcBridgeConfig::readRuntimeSettings() const
++{
++    const auto &cfg = m_context->config;
++    const auto &sc = cfg.sc;
++
++    QJsonArray timeTracking;
++    for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i)
++        timeTracking.append(sc.main_gettimes_threshold[i]);
++
++    QJsonArray logCategories;
++    for (int bit : kLoggingCategoryBits) {
++        const bool inc = (sc.logging_include_flags & bit) != 0;
++        const bool exc = (sc.logging_exclude_flags & bit) != 0;
++        logCategories.append(inc ? 1 : (exc ? 2 : 0));
++    }
++
++    return QJsonObject{
++        {QStringLiteral("locale"), sc.locale},
++        {QStringLiteral("cpuCores"), sc.cpu_cores},
++        {QStringLiteral("preventSavefiles"), sc.prevent_savefiles},
++        {QStringLiteral("virtualSteam"), sc.virtual_steam},
++        {QStringLiteral("allowDownloads"), cfg.allow_downloads},
++        {QStringLiteral("savestateSettings"), sc.savestate_settings},
++        {QStringLiteral("waitTimeout"), sc.wait_timeout},
++        {QStringLiteral("sleepHandling"), sc.sleep_handling},
++        {QStringLiteral("asyncEvents"), sc.async_events},
++        {QStringLiteral("timeTracking"), timeTracking},
++        {QStringLiteral("mouseSupport"), sc.mouse_support},
++        {QStringLiteral("warpMouse"), cfg.mouse_warp},
++        {QStringLiteral("preventMouseWarp"), sc.mouse_prevent_warp},
++        {QStringLiteral("controllers"), sc.nb_controllers},
++        {QStringLiteral("audioFrequency"), sc.audio_frequency},
++        {QStringLiteral("audioBitdepth"), sc.audio_bitdepth},
++        {QStringLiteral("audioChannels"), sc.audio_channels},
++        {QStringLiteral("audioGain"), static_cast<double>(sc.audio_gain)},
++        {QStringLiteral("audioMute"), sc.audio_mute},
++        {QStringLiteral("audioDisabled"), sc.audio_disabled},
++        {QStringLiteral("openalSoft"), sc.openal_soft},
++        {QStringLiteral("screenWidth"), sc.screen_width},
++        {QStringLiteral("screenHeight"), sc.screen_height},
++        {QStringLiteral("osd"), sc.osd},
++        {QStringLiteral("osdEncode"), sc.osd_encode},
++        {QStringLiteral("openglSoft"), sc.opengl_soft},
++        {QStringLiteral("openglQuality"), sc.opengl_quality},
++        {QStringLiteral("uncontrolledTime"), (sc.debug_state & SharedConfig::DEBUG_UNCONTROLLED_TIME) != 0},
++        {QStringLiteral("nativeEvents"), (sc.debug_state & SharedConfig::DEBUG_NATIVE_EVENTS) != 0},
++        {QStringLiteral("mainFirstThread"), (sc.debug_state & SharedConfig::DEBUG_MAIN_FIRST_THREAD) != 0},
++        {QStringLiteral("nativeFileIO"), (sc.debug_state & SharedConfig::DEBUG_NATIVE_FILEIO) != 0},
++        {QStringLiteral("nativeInternet"), (sc.debug_state & SharedConfig::DEBUG_NATIVE_INET) != 0},
++        {QStringLiteral("sigintUponLaunch"), sc.sigint_upon_launch},
++        {QStringLiteral("loggingStatus"), sc.logging_status},
++        {QStringLiteral("loggingLevel"), static_cast<int>(sc.logging_level)},
++        {QStringLiteral("loggingMainThread"), (sc.logging_include_flags & LCF_MAINTHREAD) != 0},
++        {QStringLiteral("loggingTODO"), (sc.logging_include_flags & LCF_TODO) != 0},
++        {QStringLiteral("loggingCategories"), logCategories},
++        {QStringLiteral("straceEvents"), QString::fromStdString(cfg.strace_events)},
++        {QStringLiteral("gameSpecificTiming"), sc.game_specific_timing},
++        {QStringLiteral("gameSpecificSync"), sc.game_specific_sync},
++    };
++}
++
++void IpcBridgeConfig::writeRuntimeSettings(const QJsonObject &s)
++{
++    auto &cfg = m_context->config;
++    auto &sc = cfg.sc;
++
++    if (s.contains(QStringLiteral("locale"))) sc.locale = s.value(QStringLiteral("locale")).toInt();
++    if (s.contains(QStringLiteral("cpuCores"))) sc.cpu_cores = s.value(QStringLiteral("cpuCores")).toInt();
++    if (s.contains(QStringLiteral("preventSavefiles"))) sc.prevent_savefiles = s.value(QStringLiteral("preventSavefiles")).toBool();
++    if (s.contains(QStringLiteral("virtualSteam"))) sc.virtual_steam = s.value(QStringLiteral("virtualSteam")).toBool();
++    if (s.contains(QStringLiteral("allowDownloads"))) cfg.allow_downloads = s.value(QStringLiteral("allowDownloads")).toInt();
++    if (s.contains(QStringLiteral("savestateSettings"))) sc.savestate_settings = s.value(QStringLiteral("savestateSettings")).toInt();
++    if (s.contains(QStringLiteral("waitTimeout"))) sc.wait_timeout = s.value(QStringLiteral("waitTimeout")).toInt();
++    if (s.contains(QStringLiteral("sleepHandling"))) sc.sleep_handling = s.value(QStringLiteral("sleepHandling")).toInt();
++    if (s.contains(QStringLiteral("asyncEvents"))) sc.async_events = s.value(QStringLiteral("asyncEvents")).toInt();
++    if (s.value(QStringLiteral("timeTracking")).isArray()) {
++        const QJsonArray arr = s.value(QStringLiteral("timeTracking")).toArray();
++        const int count = std::min<int>(arr.size(), SharedConfig::TIMETYPE_NUMTRACKEDTYPES);
++        for (int i = 0; i < count; ++i)
++            sc.main_gettimes_threshold[i] = arr.at(i).toInt(-1);
++    }
++    if (s.contains(QStringLiteral("mouseSupport"))) sc.mouse_support = s.value(QStringLiteral("mouseSupport")).toBool();
++    if (s.contains(QStringLiteral("warpMouse"))) cfg.mouse_warp = s.value(QStringLiteral("warpMouse")).toBool();
++    if (s.contains(QStringLiteral("preventMouseWarp"))) sc.mouse_prevent_warp = s.value(QStringLiteral("preventMouseWarp")).toBool();
++    if (s.contains(QStringLiteral("controllers"))) sc.nb_controllers = s.value(QStringLiteral("controllers")).toInt();
++    if (s.contains(QStringLiteral("audioFrequency"))) sc.audio_frequency = s.value(QStringLiteral("audioFrequency")).toInt();
++    if (s.contains(QStringLiteral("audioBitdepth"))) sc.audio_bitdepth = s.value(QStringLiteral("audioBitdepth")).toInt();
++    if (s.contains(QStringLiteral("audioChannels"))) sc.audio_channels = s.value(QStringLiteral("audioChannels")).toInt();
++    if (s.contains(QStringLiteral("audioGain"))) sc.audio_gain = static_cast<float>(s.value(QStringLiteral("audioGain")).toDouble());
++    if (s.contains(QStringLiteral("audioMute"))) sc.audio_mute = s.value(QStringLiteral("audioMute")).toBool();
++    if (s.contains(QStringLiteral("audioDisabled"))) sc.audio_disabled = s.value(QStringLiteral("audioDisabled")).toBool();
++    if (s.contains(QStringLiteral("openalSoft"))) sc.openal_soft = s.value(QStringLiteral("openalSoft")).toBool();
++    if (s.contains(QStringLiteral("screenWidth"))) sc.screen_width = s.value(QStringLiteral("screenWidth")).toInt();
++    if (s.contains(QStringLiteral("screenHeight"))) sc.screen_height = s.value(QStringLiteral("screenHeight")).toInt();
++    if (s.contains(QStringLiteral("osd"))) sc.osd = s.value(QStringLiteral("osd")).toBool();
++    if (s.contains(QStringLiteral("osdEncode"))) sc.osd_encode = s.value(QStringLiteral("osdEncode")).toBool();
++    if (s.contains(QStringLiteral("openglSoft"))) sc.opengl_soft = s.value(QStringLiteral("openglSoft")).toBool();
++    if (s.contains(QStringLiteral("openglQuality"))) sc.opengl_quality = s.value(QStringLiteral("openglQuality")).toInt();
++    if (s.contains(QStringLiteral("uncontrolledTime"))) sc.debug_state = withDebugFlag(sc.debug_state, SharedConfig::DEBUG_UNCONTROLLED_TIME, s.value(QStringLiteral("uncontrolledTime")).toBool());
++    if (s.contains(QStringLiteral("nativeEvents"))) sc.debug_state = withDebugFlag(sc.debug_state, SharedConfig::DEBUG_NATIVE_EVENTS, s.value(QStringLiteral("nativeEvents")).toBool());
++    if (s.contains(QStringLiteral("mainFirstThread"))) sc.debug_state = withDebugFlag(sc.debug_state, SharedConfig::DEBUG_MAIN_FIRST_THREAD, s.value(QStringLiteral("mainFirstThread")).toBool());
++    if (s.contains(QStringLiteral("nativeFileIO"))) sc.debug_state = withDebugFlag(sc.debug_state, SharedConfig::DEBUG_NATIVE_FILEIO, s.value(QStringLiteral("nativeFileIO")).toBool());
++    if (s.contains(QStringLiteral("nativeInternet"))) sc.debug_state = withDebugFlag(sc.debug_state, SharedConfig::DEBUG_NATIVE_INET, s.value(QStringLiteral("nativeInternet")).toBool());
++    if (s.contains(QStringLiteral("sigintUponLaunch"))) sc.sigint_upon_launch = s.value(QStringLiteral("sigintUponLaunch")).toBool();
++    if (s.contains(QStringLiteral("loggingStatus"))) sc.logging_status = s.value(QStringLiteral("loggingStatus")).toInt();
++    if (s.contains(QStringLiteral("loggingLevel"))) sc.logging_level = static_cast<LogLevel>(s.value(QStringLiteral("loggingLevel")).toInt());
++    if (s.contains(QStringLiteral("loggingMainThread"))) {
++        if (s.value(QStringLiteral("loggingMainThread")).toBool())
++            sc.logging_include_flags |= LCF_MAINTHREAD;
++        else
++            sc.logging_include_flags &= ~LCF_MAINTHREAD;
++    }
++    if (s.contains(QStringLiteral("loggingTODO"))) {
++        if (s.value(QStringLiteral("loggingTODO")).toBool())
++            sc.logging_include_flags |= LCF_TODO;
++        else
++            sc.logging_include_flags &= ~LCF_TODO;
++    }
++    if (s.value(QStringLiteral("loggingCategories")).isArray()) {
++        const QJsonArray cats = s.value(QStringLiteral("loggingCategories")).toArray();
++        const int count = std::min<int>(cats.size(), static_cast<int>(kLoggingCategoryBits.size()));
++        for (int i = 0; i < count; ++i) {
++            const int bit = kLoggingCategoryBits[static_cast<size_t>(i)];
++            const int mode = cats.at(i).toInt();
++            sc.logging_include_flags &= ~bit;
++            sc.logging_exclude_flags &= ~bit;
++            if (mode == 1) sc.logging_include_flags |= bit;
++            else if (mode == 2) sc.logging_exclude_flags |= bit;
++        }
++    }
++    if (s.contains(QStringLiteral("straceEvents"))) cfg.strace_events = s.value(QStringLiteral("straceEvents")).toString().toStdString();
++    if (s.contains(QStringLiteral("gameSpecificTiming"))) sc.game_specific_timing = s.value(QStringLiteral("gameSpecificTiming")).toInt();
++    if (s.contains(QStringLiteral("gameSpecificSync"))) sc.game_specific_sync = s.value(QStringLiteral("gameSpecificSync")).toInt();
++    cfg.sc_modified = true;
++}
++
++QJsonObject IpcBridgeConfig::readMoviePreferences() const
++{
++    const auto &cfg = m_context->config;
++    return QJsonObject{
++        {QStringLiteral("autosave"), cfg.autosave},
++        {QStringLiteral("autosaveDelaySec"), cfg.autosave_delay_sec},
++        {QStringLiteral("autosaveFrames"), cfg.autosave_frames},
++        {QStringLiteral("autosaveCount"), cfg.autosave_count},
++        {QStringLiteral("onMovieEnd"), cfg.on_movie_end},
++    };
++}
++
++void IpcBridgeConfig::writeMoviePreferences(const QJsonObject &s)
++{
++    auto &cfg = m_context->config;
++    if (s.contains(QStringLiteral("autosave"))) cfg.autosave = s.value(QStringLiteral("autosave")).toBool();
++    if (s.contains(QStringLiteral("autosaveDelaySec"))) cfg.autosave_delay_sec = s.value(QStringLiteral("autosaveDelaySec")).toDouble();
++    if (s.contains(QStringLiteral("autosaveFrames"))) cfg.autosave_frames = s.value(QStringLiteral("autosaveFrames")).toInt();
++    if (s.contains(QStringLiteral("autosaveCount"))) cfg.autosave_count = s.value(QStringLiteral("autosaveCount")).toInt();
++    if (s.contains(QStringLiteral("onMovieEnd"))) cfg.on_movie_end = s.value(QStringLiteral("onMovieEnd")).toInt();
++}
++
++QJsonObject IpcBridgeConfig::readPathSettings() const
++{
++    const auto &cfg = m_context->config;
++    return QJsonObject{
++        {QStringLiteral("data"), QString::fromStdString(cfg.datadir.string())},
++        {QStringLiteral("movieBackup"), QString::fromStdString(cfg.tempmoviedir.string())},
++        {QStringLiteral("savestate"), QString::fromStdString(cfg.savestatedir.string())},
++    };
++}
++
++void IpcBridgeConfig::writePathSettings(const QJsonObject &s)
++{
++    auto &cfg = m_context->config;
++    if (s.contains(QStringLiteral("data"))) cfg.datadir = s.value(QStringLiteral("data")).toString().toStdString();
++    if (s.contains(QStringLiteral("movieBackup"))) cfg.tempmoviedir = s.value(QStringLiteral("movieBackup")).toString().toStdString();
++    if (s.contains(QStringLiteral("savestate"))) cfg.savestatedir = s.value(QStringLiteral("savestate")).toString().toStdString();
++}
++
++QJsonObject IpcBridgeConfig::readExecutableOptions() const
++{
++    const auto &cfg = m_context->config;
++    QJsonArray env;
++    for (const auto &entry : cfg.env_overrides) {
++        env.append(QJsonObject{
++            {QStringLiteral("variable"), QString::fromStdString(entry.first)},
++            {QStringLiteral("value"), QString::fromStdString(entry.second)},
++        });
++    }
++    return QJsonObject{
++        {QStringLiteral("workingDirectory"), QString::fromStdString(cfg.rundir.string())},
++        {QStringLiteral("libraryPath"), QString::fromStdString(cfg.libdir.string())},
++        {QStringLiteral("useProton"), cfg.use_proton},
++        {QStringLiteral("protonPath"), QString::fromStdString(cfg.proton_path.string())},
++        {QStringLiteral("environment"), env},
++    };
++}
++
++void IpcBridgeConfig::writeExecutableOptions(const QJsonObject &s)
++{
++    auto &cfg = m_context->config;
++    if (s.contains(QStringLiteral("workingDirectory"))) cfg.rundir = s.value(QStringLiteral("workingDirectory")).toString().toStdString();
++    if (s.contains(QStringLiteral("libraryPath"))) cfg.libdir = s.value(QStringLiteral("libraryPath")).toString().toStdString();
++    if (s.contains(QStringLiteral("useProton"))) cfg.use_proton = s.value(QStringLiteral("useProton")).toBool();
++    if (s.contains(QStringLiteral("protonPath"))) cfg.proton_path = s.value(QStringLiteral("protonPath")).toString().toStdString();
++    if (s.value(QStringLiteral("environment")).isArray()) {
++        cfg.env_overrides.clear();
++        const QJsonArray env = s.value(QStringLiteral("environment")).toArray();
++        for (const QJsonValue &entry : env) {
++            const QJsonObject obj = entry.toObject();
++            const std::string var = obj.value(QStringLiteral("variable")).toString().toStdString();
++            if (!var.empty())
++                cfg.env_overrides.emplace_back(var, obj.value(QStringLiteral("value")).toString().toStdString());
++        }
++    }
++}
++
++QJsonObject IpcBridgeConfig::readMovieSettings() const
++{
++    const auto &cfg = m_context->config;
++    const auto &sc = cfg.sc;
++    const auto &header = *m_mainWindow->gameLoop->movie.header;
++    QJsonArray timeTracking;
++    for (int i = 0; i < SharedConfig::TIMETYPE_NUMTRACKEDTYPES; ++i)
++        timeTracking.append(sc.main_gettimes_threshold[i]);
++
++    return QJsonObject{
++        {QStringLiteral("author"), QString::fromStdString(header.authors)},
++        {QStringLiteral("mouseSupport"), sc.mouse_support},
++        {QStringLiteral("controllers"), sc.nb_controllers},
++        {QStringLiteral("framerateNum"), static_cast<int>(sc.initial_framerate_num)},
++        {QStringLiteral("framerateDen"), static_cast<int>(sc.initial_framerate_den)},
++        {QStringLiteral("autoRestart"), cfg.auto_restart},
++        {QStringLiteral("elapsedSec"), static_cast<int>(sc.initial_time_sec)},
++        {QStringLiteral("elapsedNsec"), static_cast<int>(sc.initial_time_nsec)},
++        {QStringLiteral("realSec"), static_cast<int>(sc.initial_monotonic_time_sec)},
++        {QStringLiteral("realNsec"), static_cast<int>(sc.initial_monotonic_time_nsec)},
++        {QStringLiteral("timeTracking"), timeTracking},
++    };
++}
++
++void IpcBridgeConfig::writeMovieSettings(const QJsonObject &s)
++{
++    auto &cfg = m_context->config;
++    auto &sc = cfg.sc;
++    auto &header = *m_mainWindow->gameLoop->movie.header;
++    if (s.contains(QStringLiteral("author"))) header.authors = s.value(QStringLiteral("author")).toString().toStdString();
++    if (s.contains(QStringLiteral("mouseSupport"))) sc.mouse_support = s.value(QStringLiteral("mouseSupport")).toBool();
++    if (s.contains(QStringLiteral("controllers"))) sc.nb_controllers = s.value(QStringLiteral("controllers")).toInt();
++    if (s.contains(QStringLiteral("framerateNum"))) sc.initial_framerate_num = static_cast<unsigned int>(std::max(1, s.value(QStringLiteral("framerateNum")).toInt(60)));
++    if (s.contains(QStringLiteral("framerateDen"))) sc.initial_framerate_den = static_cast<unsigned int>(std::max(1, s.value(QStringLiteral("framerateDen")).toInt(1)));
++    if (s.contains(QStringLiteral("autoRestart"))) cfg.auto_restart = s.value(QStringLiteral("autoRestart")).toBool();
++    if (s.contains(QStringLiteral("elapsedSec"))) sc.initial_time_sec = static_cast<int64_t>(s.value(QStringLiteral("elapsedSec")).toDouble());
++    if (s.contains(QStringLiteral("elapsedNsec"))) sc.initial_time_nsec = static_cast<int64_t>(s.value(QStringLiteral("elapsedNsec")).toDouble());
++    if (s.contains(QStringLiteral("realSec"))) sc.initial_monotonic_time_sec = static_cast<int64_t>(s.value(QStringLiteral("realSec")).toDouble());
++    if (s.contains(QStringLiteral("realNsec"))) sc.initial_monotonic_time_nsec = static_cast<int64_t>(s.value(QStringLiteral("realNsec")).toDouble());
++    if (s.value(QStringLiteral("timeTracking")).isArray()) {
++        const QJsonArray arr = s.value(QStringLiteral("timeTracking")).toArray();
++        const int count = std::min<int>(arr.size(), SharedConfig::TIMETYPE_NUMTRACKEDTYPES);
++        for (int i = 0; i < count; ++i)
++            sc.main_gettimes_threshold[i] = arr.at(i).toInt(-1);
++    }
++    cfg.sc_modified = true;
++}
++
++QJsonObject IpcBridgeConfig::readEncodeConfig() const
++{
++    const auto &cfg = m_context->config;
++    const auto &sc = cfg.sc;
++    return QJsonObject{
++        {QStringLiteral("path"), QString::fromStdString(cfg.dumpfile.string())},
++        {QStringLiteral("videoCodec"), sc.video_codec},
++        {QStringLiteral("videoBitrate"), sc.video_bitrate},
++        {QStringLiteral("audioCodec"), sc.audio_codec},
++        {QStringLiteral("audioBitrate"), sc.audio_bitrate},
++        {QStringLiteral("ffmpegOptions"), QString::fromStdString(cfg.ffmpegoptions)},
++        {QStringLiteral("customFramerate"), sc.video_framerate_num > 0},
++        {QStringLiteral("framerateNum"), sc.video_framerate_num},
++        {QStringLiteral("framerateDen"), sc.video_framerate_den},
++        {QStringLiteral("customResolution"), sc.video_width > 0 && sc.video_height > 0},
++        {QStringLiteral("width"), sc.video_width},
++        {QStringLiteral("height"), sc.video_height},
++        {QStringLiteral("videoFilter"), sc.video_filter},
++        {QStringLiteral("videoOptions"), QJsonArray{
++            codecOption("-c:v libx264 -preset fast", true),
++            codecOption("-c:v libx265 -preset fast", true),
++            codecOption("-c:v ffv1", false),
++            codecOption("-c:v utvideo", false),
++            codecOption("-c:v rawvideo", false),
++        }},
++        {QStringLiteral("audioOptions"), QJsonArray{
++            codecOption("-c:a aac", true),
++            codecOption("-c:a libvorbis", true),
++            codecOption("-c:a flac", false),
++            codecOption("-c:a pcm_s16le", false),
++        }},
++    };
++}
++
++void IpcBridgeConfig::writeEncodeConfig(const QJsonObject &s)
++{
++    auto &cfg = m_context->config;
++    auto &sc = cfg.sc;
++    if (s.contains(QStringLiteral("path"))) {
++        cfg.dumpfile = s.value(QStringLiteral("path")).toString().toStdString();
++        cfg.dumpfile_modified = true;
++    }
++    if (s.contains(QStringLiteral("videoCodec"))) sc.video_codec = s.value(QStringLiteral("videoCodec")).toInt();
++    if (s.contains(QStringLiteral("videoBitrate"))) sc.video_bitrate = s.value(QStringLiteral("videoBitrate")).toInt();
++    if (s.contains(QStringLiteral("audioCodec"))) sc.audio_codec = s.value(QStringLiteral("audioCodec")).toInt();
++    if (s.contains(QStringLiteral("audioBitrate"))) sc.audio_bitrate = s.value(QStringLiteral("audioBitrate")).toInt();
++    if (s.contains(QStringLiteral("ffmpegOptions"))) cfg.ffmpegoptions = s.value(QStringLiteral("ffmpegOptions")).toString().toStdString();
++    if (s.contains(QStringLiteral("customFramerate")) && !s.value(QStringLiteral("customFramerate")).toBool()) {
++        sc.video_framerate_num = 0;
++    } else {
++        if (s.contains(QStringLiteral("framerateNum"))) sc.video_framerate_num = s.value(QStringLiteral("framerateNum")).toInt();
++        if (s.contains(QStringLiteral("framerateDen"))) sc.video_framerate_den = std::max(1, s.value(QStringLiteral("framerateDen")).toInt(1));
++    }
++    if (s.contains(QStringLiteral("customResolution")) && !s.value(QStringLiteral("customResolution")).toBool()) {
++        sc.video_width = 0;
++        sc.video_height = 0;
++    } else {
++        if (s.contains(QStringLiteral("width"))) sc.video_width = s.value(QStringLiteral("width")).toInt();
++        if (s.contains(QStringLiteral("height"))) sc.video_height = s.value(QStringLiteral("height")).toInt();
++    }
++    if (s.contains(QStringLiteral("videoFilter"))) sc.video_filter = s.value(QStringLiteral("videoFilter")).toInt();
++    cfg.sc_modified = true;
++}
++
++QJsonObject IpcBridgeConfig::dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                                      QString *errorCode, QString *errorMessage)
++{
++    auto fail = [&](const QString &code, const QString &message) {
++        *ok = false;
++        *errorCode = code;
++        *errorMessage = message;
++        return QJsonObject{};
++    };
++    const QJsonObject s = request.value(QStringLiteral("settings")).toObject();
++
++    if (command == QStringLiteral("settings.runtime.get")) return readRuntimeSettings();
++    if (command == QStringLiteral("settings.runtime.set")) {
++        if (m_context->status != Context::INACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Stop the game before editing runtime settings"));
++        writeRuntimeSettings(s);
++        return readRuntimeSettings();
++    }
++    if (command == QStringLiteral("settings.movie.get")) return readMoviePreferences();
++    if (command == QStringLiteral("settings.movie.set")) {
++        writeMoviePreferences(s);
++        return readMoviePreferences();
++    }
++    if (command == QStringLiteral("settings.paths.get")) return readPathSettings();
++    if (command == QStringLiteral("settings.paths.set")) {
++        writePathSettings(s);
++        return readPathSettings();
++    }
++    if (command == QStringLiteral("executable.options.get")) return readExecutableOptions();
++    if (command == QStringLiteral("executable.options.set")) {
++        if (m_context->status != Context::INACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Stop the game before editing executable options"));
++        writeExecutableOptions(s);
++        return readExecutableOptions();
++    }
++    if (command == QStringLiteral("movie.settings.get")) return readMovieSettings();
++    if (command == QStringLiteral("movie.settings.set")) {
++        writeMovieSettings(s);
++        return readMovieSettings();
++    }
++    if (command == QStringLiteral("encode.config.get")) return readEncodeConfig();
++    if (command == QStringLiteral("encode.config.set")) {
++        writeEncodeConfig(s);
++        return readEncodeConfig();
++    }
++    if (command == QStringLiteral("encode.config.default")) {
++        m_context->config.ffmpegoptions = request.value(QStringLiteral("ffmpegOptions")).toString().toStdString();
++        m_context->config.saveDefaultFfmpeg(m_context->gamepath);
++        return QJsonObject{};
++    }
++
++    return fail(QStringLiteral("capability_unsupported"),
++                QStringLiteral("Unsupported config command: %1").arg(command));
++}
+diff --git a/src/program/IpcBridgeConfig.h b/src/program/IpcBridgeConfig.h
+new file mode 100644
+index 00000000..cc9f43fd
+--- /dev/null
++++ b/src/program/IpcBridgeConfig.h
+@@ -0,0 +1,59 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef LIBTAS_IPCBRIDGECONFIG_H_INCLUDED
++#define LIBTAS_IPCBRIDGECONFIG_H_INCLUDED
++
++#include <QtCore/QJsonObject>
++#include <QtCore/QString>
++
++struct Context;
++class MainWindow;
++
++/* Adapter for `settings.*`, `executable.options.*`, `encode.config.*`, and
++ * `movie.settings.*` backed directly by Context::config, SharedConfig, and
++ * MovieFileHeader. */
++class IpcBridgeConfig
++{
++public:
++    IpcBridgeConfig(Context *context, MainWindow *mainWindow);
++
++    bool handles(const QString &command) const;
++    QJsonObject dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                         QString *errorCode, QString *errorMessage);
++
++private:
++    QJsonObject readRuntimeSettings() const;
++    void writeRuntimeSettings(const QJsonObject &settings);
++    QJsonObject readMoviePreferences() const;
++    void writeMoviePreferences(const QJsonObject &settings);
++    QJsonObject readPathSettings() const;
++    void writePathSettings(const QJsonObject &settings);
++    QJsonObject readExecutableOptions() const;
++    void writeExecutableOptions(const QJsonObject &settings);
++    QJsonObject readMovieSettings() const;
++    void writeMovieSettings(const QJsonObject &settings);
++    QJsonObject readEncodeConfig() const;
++    void writeEncodeConfig(const QJsonObject &settings);
++
++    Context *m_context = nullptr;
++    MainWindow *m_mainWindow = nullptr;
++};
++
++#endif
+diff --git a/src/program/IpcBridgeEditor.cpp b/src/program/IpcBridgeEditor.cpp
+new file mode 100644
+index 00000000..e9118037
+--- /dev/null
++++ b/src/program/IpcBridgeEditor.cpp
+@@ -0,0 +1,484 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "IpcBridgeEditor.h"
++
++#include "Context.h"
++#include "GameLoop.h"
++#include "KeyMapping.h"
++#include "movie/InputSerialization.h"
++#include "movie/MovieActionEditFrames.h"
++#include "movie/MovieActionInsertFrames.h"
++#include "movie/MovieActionPaint.h"
++#include "movie/MovieActionRemoveFrames.h"
++#include "movie/MovieFile.h"
++#include "movie/MovieFileChangeLog.h"
++#include "movie/MovieFileEditor.h"
++#include "movie/MovieFileInputs.h"
++#include "ui/MainWindow.h"
++
++#include <QtCore/QJsonArray>
++
++#include <algorithm>
++#include <sstream>
++#include <vector>
++
++namespace {
++
++SingleInput makeInput(int type, int which, const std::string &desc = {})
++{
++    SingleInput si;
++    si.type = type;
++    si.which = static_cast<unsigned int>(std::max(0, which));
++    si.description = desc;
++    return si;
++}
++
++std::string serializeFrames(const std::vector<AllInputs> &frames)
++{
++    std::ostringstream stream;
++    InputSerialization::writeInputs(stream, frames);
++    return stream.str();
++}
++
++std::vector<AllInputs> deserializeFrames(const std::string &text)
++{
++    std::vector<AllInputs> frames;
++    std::istringstream stream(text);
++    InputSerialization::readInputs(stream, frames);
++    return frames;
++}
++
++} // namespace
++
++IpcBridgeEditor::IpcBridgeEditor(Context *context, MainWindow *mainWindow,
++                                 std::function<void()> bumpRevision)
++    : m_context(context)
++    , m_mainWindow(mainWindow)
++    , m_bumpRevision(std::move(bumpRevision))
++{
++}
++
++bool IpcBridgeEditor::handles(const QString &command) const
++{
++    if (command == QStringLiteral("inputs.meta")
++        || command == QStringLiteral("inputs.range")
++        || command == QStringLiteral("inputs.available")
++        || command == QStringLiteral("inputs.addColumn")
++        || command == QStringLiteral("inputs.addKey")
++        || command == QStringLiteral("inputs.flag")
++        || command == QStringLiteral("inputs.set")) {
++        return true;
++    }
++    return command.startsWith(QStringLiteral("editor."))
++        && command != QStringLiteral("editor.setVisible");
++}
++
++QString IpcBridgeEditor::defaultDescription(int type, unsigned int which) const
++{
++    if (type == SingleInput::IT_KEYBOARD && m_context->config.km) {
++        return QString::fromStdString(m_context->config.km->input_description(which));
++    }
++    if (m_context->config.km) {
++        for (int group = 0; group < KeyMapping::INPUTLIST_SIZE; ++group) {
++            for (const SingleInput &candidate : m_context->config.km->input_list[group]) {
++                if (candidate.type == type && candidate.which == which)
++                    return QString::fromStdString(candidate.description);
++            }
++        }
++    }
++    if (type == SingleInput::IT_POINTER_X)
++        return QStringLiteral("Mouse X coord");
++    if (type == SingleInput::IT_POINTER_Y)
++        return QStringLiteral("Mouse Y coord");
++    if (type == SingleInput::IT_POINTER_WHEEL)
++        return QStringLiteral("Mouse wheel");
++    if (type == SingleInput::IT_FRAMERATE_NUM)
++        return QStringLiteral("Framerate num");
++    if (type == SingleInput::IT_FRAMERATE_DEN)
++        return QStringLiteral("Framerate den");
++    if (type == SingleInput::IT_REALTIME_SEC)
++        return QStringLiteral("Realtime sec");
++    if (type == SingleInput::IT_REALTIME_NSEC)
++        return QStringLiteral("Realtime nsec");
++    return QString::fromUtf8(SingleInput::typeToStr(type));
++}
++
++void IpcBridgeEditor::ensureAutoholdSize()
++{
++    auto *editor = m_mainWindow->gameLoop->movie.editor;
++    if (editor->autohold.size() < editor->input_set.size())
++        editor->autohold.resize(editor->input_set.size(), 0);
++}
++
++int IpcBridgeEditor::findColumnIndex(int type, int which) const
++{
++    const auto &set = m_mainWindow->gameLoop->movie.editor->input_set;
++    for (size_t i = 0; i < set.size(); ++i) {
++        if (set[i].type == type && static_cast<int>(set[i].which) == which)
++            return static_cast<int>(i);
++    }
++    return -1;
++}
++
++QJsonObject IpcBridgeEditor::dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                                      QString *errorCode, QString *errorMessage)
++{
++    auto fail = [&](const QString &code, const QString &message) {
++        *ok = false;
++        *errorCode = code;
++        *errorMessage = message;
++        return QJsonObject{};
++    };
++
++    auto &movie = m_mainWindow->gameLoop->movie;
++    auto *inputs = movie.inputs;
++    auto *editor = movie.editor;
++    auto *changelog = movie.changelog;
++
++    if (command == QStringLiteral("inputs.meta")) {
++        ensureAutoholdSize();
++        QJsonArray columns;
++        for (size_t i = 0; i < editor->input_set.size(); ++i) {
++            const SingleInput &si = editor->input_set[i];
++            const QString def = defaultDescription(si.type, si.which);
++            const QString desc = si.description.empty() ? def : QString::fromStdString(si.description);
++            const unsigned int mode = i < editor->autohold.size() ? editor->autohold[i] : 0;
++            columns.append(QJsonObject{
++                {QStringLiteral("type"), si.type},
++                {QStringLiteral("which"), static_cast<int>(si.which)},
++                {QStringLiteral("description"), desc},
++                {QStringLiteral("defaultDescription"), def},
++                {QStringLiteral("locked"), editor->locked_inputs.count(si) > 0},
++                {QStringLiteral("autohold"), mode == 1},
++                {QStringLiteral("autofire"), mode == 2 || mode == 3},
++            });
++        }
++        return QJsonObject{
++            {QStringLiteral("frameCount"), static_cast<int>(inputs->nbFrames())},
++            {QStringLiteral("columns"), columns},
++        };
++    }
++
++    if (command == QStringLiteral("inputs.range")) {
++        const uint64_t total = inputs->nbFrames();
++        const int start = std::max(0, request.value(QStringLiteral("start")).toInt(0));
++        const int count = std::clamp(request.value(QStringLiteral("count")).toInt(0), 0, 5000);
++        const uint64_t end = std::min<uint64_t>(total, static_cast<uint64_t>(start) + static_cast<uint64_t>(count));
++        QJsonArray rows;
++        for (uint64_t frame = static_cast<uint64_t>(start); frame < end; ++frame) {
++            const AllInputs &ai = inputs->getInputs(frame);
++            QJsonArray row;
++            for (const SingleInput &si : editor->input_set)
++                row.append(ai.getInput(si));
++            rows.append(row);
++        }
++        return QJsonObject{{QStringLiteral("rows"), rows}};
++    }
++
++    if (command == QStringLiteral("inputs.available")) {
++        QJsonArray list;
++        if (m_context->config.km) {
++            for (int group = 0; group < KeyMapping::INPUTLIST_SIZE; ++group) {
++                for (const SingleInput &si : m_context->config.km->input_list[group]) {
++                    const QString def = defaultDescription(si.type, si.which);
++                    const QString desc = si.description.empty() ? def : QString::fromStdString(si.description);
++                    list.append(QJsonObject{
++                        {QStringLiteral("type"), si.type},
++                        {QStringLiteral("which"), static_cast<int>(si.which)},
++                        {QStringLiteral("description"), desc},
++                        {QStringLiteral("defaultDescription"), def},
++                        {QStringLiteral("group"), group},
++                    });
++                }
++            }
++        }
++        return QJsonObject{{QStringLiteral("inputs"), list}};
++    }
++
++    if (command == QStringLiteral("inputs.addColumn")) {
++        const int type = request.value(QStringLiteral("type")).toInt(SingleInput::IT_NONE);
++        const int which = request.value(QStringLiteral("which")).toInt(0);
++        if (type == SingleInput::IT_NONE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Invalid input type"));
++        if (findColumnIndex(type, which) < 0) {
++            const QString desc = request.value(QStringLiteral("description")).toString();
++            const SingleInput si = makeInput(type, which, desc.toStdString());
++            editor->input_set.push_back(si);
++            editor->autohold.push_back(0);
++            m_bumpRevision();
++        }
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("inputs.addKey")) {
++        const int keysym = request.value(QStringLiteral("keysym")).toInt(0);
++        if (keysym <= 0)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Invalid keysym"));
++        if (findColumnIndex(SingleInput::IT_KEYBOARD, keysym) < 0) {
++            const std::string desc = defaultDescription(SingleInput::IT_KEYBOARD, static_cast<unsigned int>(keysym)).toStdString();
++            editor->input_set.push_back(makeInput(SingleInput::IT_KEYBOARD, keysym, desc));
++            editor->autohold.push_back(0);
++            m_bumpRevision();
++        }
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("inputs.flag")) {
++        const int col = request.value(QStringLiteral("column")).toInt(-1);
++        const int modelIndex = col >= 2 ? col - 2 : col;
++        if (modelIndex < 0 || static_cast<size_t>(modelIndex) >= editor->input_set.size())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Column index out of range"));
++        ensureAutoholdSize();
++        const SingleInput &si = editor->input_set[static_cast<size_t>(modelIndex)];
++        const QString flag = request.value(QStringLiteral("flag")).toString();
++        const bool on = request.value(QStringLiteral("on")).toBool(false);
++        if (flag == QStringLiteral("locked")) {
++            if (on)
++                editor->locked_inputs.insert(si);
++            else
++                editor->locked_inputs.erase(si);
++        } else if (flag == QStringLiteral("autohold")) {
++            editor->setAutohold(modelIndex, on);
++        } else if (flag == QStringLiteral("autofire")) {
++            editor->setAutofire(modelIndex, on);
++        } else {
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Unknown input flag: %1").arg(flag));
++        }
++        m_bumpRevision();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("inputs.set")) {
++        const uint64_t total = inputs->nbFrames();
++        const int first = request.value(QStringLiteral("frame")).toInt(-1);
++        const int last = request.value(QStringLiteral("last")).toInt(first);
++        const int type = request.value(QStringLiteral("type")).toInt(SingleInput::IT_NONE);
++        const int which = request.value(QStringLiteral("which")).toInt(0);
++        const int value = request.value(QStringLiteral("value")).toInt(0);
++        const int alternateFrom = request.value(QStringLiteral("alternateFrom")).toInt(-1);
++        if (first < 0 || last < first || static_cast<uint64_t>(first) >= total)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Frame range out of bounds"));
++        if (type == SingleInput::IT_NONE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Invalid input type"));
++        const uint64_t clampedLast = std::min<uint64_t>(total - 1, static_cast<uint64_t>(last));
++        const SingleInput si = makeInput(type, which);
++        if (alternateFrom >= 0) {
++            std::vector<int> values;
++            values.reserve(clampedLast - static_cast<uint64_t>(first) + 1);
++            for (uint64_t f = static_cast<uint64_t>(first); f <= clampedLast; ++f) {
++                const bool apply = ((static_cast<int>(f) - alternateFrom) % 2) == 0;
++                values.push_back(apply ? value : inputs->getInputs(f).getInput(si));
++            }
++            changelog->push(new MovieActionPaint(static_cast<uint64_t>(first), si, values, inputs));
++        } else {
++            changelog->push(new MovieActionPaint(static_cast<uint64_t>(first), clampedLast, si, value, inputs));
++        }
++        m_bumpRevision();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.frames")) {
++        const QString op = request.value(QStringLiteral("op")).toString();
++        const int first = std::max(0, request.value(QStringLiteral("first")).toInt(0));
++        const int count = std::max(0, request.value(QStringLiteral("count")).toInt(1));
++        const uint64_t total = inputs->nbFrames();
++
++        if (op == QStringLiteral("copy") || op == QStringLiteral("cut")) {
++            std::vector<AllInputs> copied;
++            const uint64_t end = std::min<uint64_t>(total, static_cast<uint64_t>(first + count));
++            for (uint64_t f = static_cast<uint64_t>(first); f < end; ++f)
++                copied.push_back(inputs->getInputs(f));
++            const QString text = QString::fromStdString(serializeFrames(copied));
++            if (op == QStringLiteral("cut") && end > static_cast<uint64_t>(first)) {
++                changelog->push(new MovieActionRemoveFrames(static_cast<uint64_t>(first), end - 1, inputs));
++                m_bumpRevision();
++            }
++            return QJsonObject{{QStringLiteral("clipboard"), text}};
++        }
++
++        if (op == QStringLiteral("paste") || op == QStringLiteral("pasteInsert")) {
++            const QString clip = request.value(QStringLiteral("clipboard")).toString();
++            const auto frames = deserializeFrames(clip.toStdString());
++            if (frames.empty())
++                return fail(QStringLiteral("invalid_input"), QStringLiteral("Clipboard contains no valid input frames"));
++            if (op == QStringLiteral("pasteInsert"))
++                changelog->push(new MovieActionInsertFrames(static_cast<uint64_t>(first), frames, inputs));
++            else
++                changelog->push(new MovieActionEditFrames(static_cast<uint64_t>(first), frames, inputs));
++            m_bumpRevision();
++            return QJsonObject{};
++        }
++
++        if (op == QStringLiteral("insert")) {
++            if (count <= 0)
++                return fail(QStringLiteral("invalid_input"), QStringLiteral("Insert count must be > 0"));
++            changelog->push(new MovieActionInsertFrames(static_cast<uint64_t>(first), count, inputs));
++            m_bumpRevision();
++            return QJsonObject{};
++        }
++
++        if (op == QStringLiteral("remove") || op == QStringLiteral("clear")) {
++            if (total == 0 || static_cast<uint64_t>(first) >= total || count <= 0)
++                return fail(QStringLiteral("invalid_input"), QStringLiteral("Frame range out of bounds"));
++            const uint64_t last = std::min<uint64_t>(total - 1, static_cast<uint64_t>(first + count - 1));
++            if (op == QStringLiteral("remove"))
++                changelog->push(new MovieActionRemoveFrames(static_cast<uint64_t>(first), last, inputs));
++            else
++                changelog->push(new MovieActionEditFrames(static_cast<uint64_t>(first), last, inputs));
++            m_bumpRevision();
++            return QJsonObject{};
++        }
++
++        return fail(QStringLiteral("invalid_input"), QStringLiteral("Unknown editor.frames op: %1").arg(op));
++    }
++
++    if (command == QStringLiteral("editor.column")) {
++        const QString op = request.value(QStringLiteral("op")).toString();
++        const int type = request.value(QStringLiteral("type")).toInt(SingleInput::IT_NONE);
++        const int which = request.value(QStringLiteral("which")).toInt(0);
++        const int idx = findColumnIndex(type, which);
++        if (idx < 0)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Column not found"));
++        ensureAutoholdSize();
++        const SingleInput si = editor->input_set[static_cast<size_t>(idx)];
++
++        if (op == QStringLiteral("clear")) {
++            const uint64_t total = inputs->nbFrames();
++            if (total > 0)
++                changelog->push(new MovieActionPaint(0, total - 1, si, 0, inputs));
++        } else if (op == QStringLiteral("remove")) {
++            editor->input_set.erase(editor->input_set.begin() + idx);
++            editor->autohold.erase(editor->autohold.begin() + idx);
++            editor->locked_inputs.erase(si);
++        } else if (op == QStringLiteral("rename")) {
++            editor->input_set[static_cast<size_t>(idx)].description =
++                request.value(QStringLiteral("name")).toString().toStdString();
++        } else if (op == QStringLiteral("move")) {
++            const int target = std::clamp(request.value(QStringLiteral("target")).toInt(idx),
++                                          0, static_cast<int>(editor->input_set.size()) - 1);
++            if (target != idx) {
++                const auto movedInput = editor->input_set[static_cast<size_t>(idx)];
++                const auto movedHold = editor->autohold[static_cast<size_t>(idx)];
++                editor->input_set.erase(editor->input_set.begin() + idx);
++                editor->autohold.erase(editor->autohold.begin() + idx);
++                editor->input_set.insert(editor->input_set.begin() + target, movedInput);
++                editor->autohold.insert(editor->autohold.begin() + target, movedHold);
++            }
++        } else {
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Unknown editor.column op: %1").arg(op));
++        }
++        m_bumpRevision();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.options")) {
++        if (request.contains(QStringLiteral("autoscroll")))
++            m_context->config.editor_autoscroll = request.value(QStringLiteral("autoscroll")).toBool();
++        if (request.contains(QStringLiteral("rewindSeek")))
++            m_context->config.editor_rewind_seek = request.value(QStringLiteral("rewindSeek")).toBool();
++        if (request.contains(QStringLiteral("rewindFastforward")))
++            m_context->config.editor_rewind_fastforward = request.value(QStringLiteral("rewindFastforward")).toBool();
++        if (request.contains(QStringLiteral("markerPause")))
++            m_context->config.editor_marker_pause = request.value(QStringLiteral("markerPause")).toBool();
++        if (request.contains(QStringLiteral("markerMove")))
++            m_context->config.editor_move_marker = request.value(QStringLiteral("markerMove")).toBool();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.undo")) {
++        if (changelog->undo())
++            m_bumpRevision();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.redo")) {
++        if (changelog->redo())
++            m_bumpRevision();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.changeLog.get")) {
++        QJsonArray actions;
++        actions.append(QJsonObject{{QStringLiteral("source"), QStringLiteral("--- start ---")},
++                                   {QStringLiteral("args"), QJsonArray{}}});
++        for (int i = 0; i < changelog->count(); ++i) {
++            const QUndoCommand *cmd = changelog->command(i);
++            actions.append(QJsonObject{
++                {QStringLiteral("source"), cmd ? cmd->text() : QString()},
++                {QStringLiteral("args"), QJsonArray{}},
++            });
++        }
++        return QJsonObject{
++            {QStringLiteral("actions"), actions},
++            {QStringLiteral("index"), changelog->index()},
++        };
++    }
++
++    if (command == QStringLiteral("editor.changeLog.goto")) {
++        const int target = std::clamp(request.value(QStringLiteral("index")).toInt(0), 0, changelog->count());
++        changelog->setIndex(target);
++        m_bumpRevision();
++        return QJsonObject{{QStringLiteral("index"), changelog->index()}};
++    }
++
++    if (command == QStringLiteral("editor.events.get")) {
++        const int frame = request.value(QStringLiteral("frame")).toInt(-1);
++        if (frame < 0 || static_cast<uint64_t>(frame) >= inputs->nbFrames())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Frame out of bounds"));
++        const AllInputs &ai = inputs->getInputs(static_cast<uint64_t>(frame));
++        QJsonArray events;
++        for (const InputEvent &ev : ai.events) {
++            events.append(QJsonObject{
++                {QStringLiteral("type"), ev.type},
++                {QStringLiteral("which"), static_cast<int>(ev.which)},
++                {QStringLiteral("value"), ev.value},
++            });
++        }
++        return QJsonObject{{QStringLiteral("events"), events}};
++    }
++
++    if (command == QStringLiteral("editor.events.set")) {
++        const int frame = request.value(QStringLiteral("frame")).toInt(-1);
++        if (frame < 0 || static_cast<uint64_t>(frame) >= inputs->nbFrames())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Frame out of bounds"));
++        AllInputs edited = inputs->getInputs(static_cast<uint64_t>(frame));
++        edited.events.clear();
++        const QJsonArray array = request.value(QStringLiteral("events")).toArray();
++        for (const QJsonValue &entry : array) {
++            const QJsonObject obj = entry.toObject();
++            InputEvent ev;
++            ev.type = obj.value(QStringLiteral("type")).toInt();
++            ev.which = static_cast<unsigned int>(std::max(0, obj.value(QStringLiteral("which")).toInt()));
++            ev.value = obj.value(QStringLiteral("value")).toInt();
++            edited.events.push_back(ev);
++        }
++        changelog->push(new MovieActionEditFrames(static_cast<uint64_t>(frame), edited, inputs));
++        m_bumpRevision();
++        return QJsonObject{};
++    }
++
++    if (command == QStringLiteral("editor.key")) {
++        // Key forwarding for native editor hotkeys is optional in external UI mode.
++        return QJsonObject{};
++    }
++
++    return fail(QStringLiteral("capability_unsupported"),
++                QStringLiteral("Unsupported editor command: %1").arg(command));
++}
+diff --git a/src/program/IpcBridgeEditor.h b/src/program/IpcBridgeEditor.h
+new file mode 100644
+index 00000000..289c29b1
+--- /dev/null
++++ b/src/program/IpcBridgeEditor.h
+@@ -0,0 +1,54 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef LIBTAS_IPCBRIDGEEDITOR_H_INCLUDED
++#define LIBTAS_IPCBRIDGEEDITOR_H_INCLUDED
++
++#include <QtCore/QJsonObject>
++#include <QtCore/QString>
++
++#include <functional>
++
++struct Context;
++class MainWindow;
++
++/* Adapter for `inputs.editor`, `editor.changeLog`, and `editor.events` IPC
++ * commands backed by official MovieFileInputs, MovieFileEditor,
++ * MovieFileChangeLog, and InputSerialization APIs. */
++class IpcBridgeEditor
++{
++public:
++    IpcBridgeEditor(Context *context, MainWindow *mainWindow,
++                    std::function<void()> bumpRevision);
++
++    bool handles(const QString &command) const;
++    QJsonObject dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                         QString *errorCode, QString *errorMessage);
++
++private:
++    QString defaultDescription(int type, unsigned int which) const;
++    void ensureAutoholdSize();
++    int findColumnIndex(int type, int which) const;
++
++    Context *m_context = nullptr;
++    MainWindow *m_mainWindow = nullptr;
++    std::function<void()> m_bumpRevision;
++};
++
++#endif
+diff --git a/src/program/IpcBridgeInputs.cpp b/src/program/IpcBridgeInputs.cpp
+new file mode 100644
+index 00000000..bcea9b52
+--- /dev/null
++++ b/src/program/IpcBridgeInputs.cpp
+@@ -0,0 +1,199 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "IpcBridgeInputs.h"
++
++#include "Context.h"
++#include "GameLoop.h"
++#include "KeyMapping.h"
++#include "ui/MainWindow.h"
++
++#include <QtCore/QJsonArray>
++
++#include <algorithm>
++
++IpcBridgeInputs::IpcBridgeInputs(Context *context, MainWindow *mainWindow, QObject *parent)
++    : QObject(parent)
++    , m_context(context)
++    , m_mainWindow(mainWindow)
++{
++    for (auto &ci : m_controllers)
++        ci.clear();
++
++    if (m_mainWindow && m_mainWindow->gameLoop) {
++        connect(m_mainWindow->gameLoop, &GameLoop::showControllerInputs, this,
++                [this](const ControllerInputs &ci, int controllerId) {
++            if (controllerId >= 0 && controllerId < AllInputs::MAXJOYS)
++                m_controllers[static_cast<size_t>(controllerId)] = ci;
++        });
++        connect(m_mainWindow->gameLoop, &GameLoop::fillControllerInputs, this,
++                [this](ControllerInputs &ci, int controllerId) {
++            if (!m_panelVisible || controllerId < 0 || controllerId >= AllInputs::MAXJOYS)
++                return;
++            ci = m_controllers[static_cast<size_t>(controllerId)];
++        });
++    }
++}
++
++bool IpcBridgeInputs::handles(const QString &command) const
++{
++    return command.startsWith(QStringLiteral("controller.inputs."))
++        || command.startsWith(QStringLiteral("inputs.mapping."));
++}
++
++QJsonObject IpcBridgeInputs::buildControllers() const
++{
++    QJsonArray list;
++    for (int i = 0; i < AllInputs::MAXJOYS; ++i) {
++        const auto &ci = m_controllers[static_cast<size_t>(i)];
++        QJsonArray axes;
++        for (int a = 0; a < ControllerInputs::MAXAXES; ++a)
++            axes.append(static_cast<int>(ci.axes[static_cast<size_t>(a)]));
++        list.append(QJsonObject{
++            {QStringLiteral("axes"), axes},
++            {QStringLiteral("buttons"), static_cast<int>(ci.buttons)},
++        });
++    }
++    return QJsonObject{{QStringLiteral("controllers"), list}};
++}
++
++QJsonObject IpcBridgeInputs::buildMappings() const
++{
++    QJsonArray groups;
++    KeyMapping *km = m_context->config.km;
++    if (!km)
++        return QJsonObject{{QStringLiteral("groups"), groups}};
++
++    // Tab 0: hotkeys
++    QJsonArray hotkeys;
++    for (const HotKey &hk : km->hotkey_list) {
++        QString binding;
++        for (const auto &entry : km->hotkey_mapping) {
++            if (entry.second == hk) {
++                binding = QString::fromStdString(km->input_description_mod(entry.first));
++                break;
++            }
++        }
++        hotkeys.append(QJsonObject{
++            {QStringLiteral("label"), QString::fromStdString(hk.description)},
++            {QStringLiteral("binding"), binding},
++        });
++    }
++    groups.append(hotkeys);
++
++    // Tabs 1..5: KeyMapping input lists (latin, misc, flags, mouse, controllers)
++    for (int tab = 0; tab < 5; ++tab) {
++        QJsonArray rows;
++        for (const SingleInput &si : km->input_list[tab]) {
++            QString binding;
++            for (const auto &entry : km->input_mapping) {
++                if (entry.second == si) {
++                    binding = QString::fromStdString(km->input_description_mod(entry.first));
++                    break;
++                }
++            }
++            rows.append(QJsonObject{
++                {QStringLiteral("label"), QString::fromStdString(si.description)},
++                {QStringLiteral("binding"), binding},
++            });
++        }
++        groups.append(rows);
++    }
++
++    return QJsonObject{{QStringLiteral("groups"), groups}};
++}
++
++QJsonObject IpcBridgeInputs::dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                                      QString *errorCode, QString *errorMessage)
++{
++    auto fail = [&](const QString &code, const QString &message) {
++        *ok = false;
++        *errorCode = code;
++        *errorMessage = message;
++        return QJsonObject{};
++    };
++
++    if (command == QStringLiteral("controller.inputs.setVisible")) {
++        m_panelVisible = request.value(QStringLiteral("visible")).toBool(false);
++        return QJsonObject{};
++    }
++    if (command == QStringLiteral("controller.inputs.getAll"))
++        return buildControllers();
++    if (command == QStringLiteral("controller.inputs.set")) {
++        const int idx = request.value(QStringLiteral("controller")).toInt(-1);
++        if (idx < 0 || idx >= AllInputs::MAXJOYS)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Controller index out of range"));
++        auto &ci = m_controllers[static_cast<size_t>(idx)];
++        const QJsonArray axes = request.value(QStringLiteral("axes")).toArray();
++        const int axisCount = std::min<int>(axes.size(), ControllerInputs::MAXAXES);
++        for (int a = 0; a < axisCount; ++a)
++            ci.axes[static_cast<size_t>(a)] = static_cast<short>(std::clamp(axes.at(a).toInt(), -32768, 32767));
++        ci.buttons = static_cast<unsigned short>(request.value(QStringLiteral("buttons")).toInt(0));
++        return buildControllers();
++    }
++
++    if (command == QStringLiteral("inputs.mapping.get"))
++        return buildMappings();
++    if (command == QStringLiteral("inputs.mapping.set")) {
++        if (m_context->status != Context::INACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Stop the game to edit input mappings"));
++        KeyMapping *km = m_context->config.km;
++        if (!km)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Key mapping is unavailable"));
++        const int group = request.value(QStringLiteral("group")).toInt(-1);
++        const int row = request.value(QStringLiteral("row")).toInt(-1);
++        const QString action = request.value(QStringLiteral("action")).toString();
++
++        if (group == -1) {
++            if (row < 0 || static_cast<size_t>(row) >= km->hotkey_list.size())
++                return fail(QStringLiteral("invalid_input"), QStringLiteral("Hotkey index out of range"));
++            if (action == QStringLiteral("default")) {
++                km->default_hotkey(row);
++            } else if (action == QStringLiteral("remove")) {
++                km->reassign_hotkey(row, 0);
++            } else if (action == QStringLiteral("assign")) {
++                const keysym_t ks = static_cast<keysym_t>(request.value(QStringLiteral("nativeKey")).toInt(0));
++                const int mods = request.value(QStringLiteral("modifiers")).toInt(0);
++                keysym_t mask = 0;
++                if (mods & Qt::ShiftModifier) mask |= XK_Shift_Flag;
++                if (mods & Qt::ControlModifier) mask |= XK_Control_Flag;
++                if (mods & Qt::AltModifier) mask |= XK_Meta_Flag;
++                if (mods & Qt::MetaModifier) mask |= XK_Alt_Flag;
++                km->reassign_hotkey(row, ks | mask);
++            }
++        } else if (group >= 0 && group < 5) {
++            if (row < 0 || static_cast<size_t>(row) >= km->input_list[group].size())
++                return fail(QStringLiteral("invalid_input"), QStringLiteral("Input mapping row out of range"));
++            if (action == QStringLiteral("default")) {
++                km->default_input(group, row);
++            } else if (action == QStringLiteral("remove")) {
++                km->reassign_input(group, row, 0);
++            } else if (action == QStringLiteral("assign")) {
++                const keysym_t ks = static_cast<keysym_t>(request.value(QStringLiteral("nativeKey")).toInt(0));
++                km->reassign_input(group, row, ks);
++            }
++        } else {
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Mapping group out of range"));
++        }
++        return buildMappings();
++    }
++
++    return fail(QStringLiteral("capability_unsupported"),
++                QStringLiteral("Unsupported input command: %1").arg(command));
++}
+diff --git a/src/program/IpcBridgeInputs.h b/src/program/IpcBridgeInputs.h
+new file mode 100644
+index 00000000..eff51650
+--- /dev/null
++++ b/src/program/IpcBridgeInputs.h
+@@ -0,0 +1,58 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef LIBTAS_IPCBRIDGEINPUTS_H_INCLUDED
++#define LIBTAS_IPCBRIDGEINPUTS_H_INCLUDED
++
++#include "../shared/inputs/AllInputs.h"
++#include "../shared/inputs/ControllerInputs.h"
++
++#include <QtCore/QJsonObject>
++#include <QtCore/QObject>
++#include <QtCore/QString>
++
++#include <array>
++
++struct Context;
++class MainWindow;
++
++/* Adapter for `controller.inputs.*` and `inputs.mapping.*` using upstream
++ * KeyMapping and GameLoop controller signals without modifying UI windows. */
++class IpcBridgeInputs final : public QObject
++{
++    Q_OBJECT
++
++public:
++    IpcBridgeInputs(Context *context, MainWindow *mainWindow, QObject *parent = nullptr);
++
++    bool handles(const QString &command) const;
++    QJsonObject dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                         QString *errorCode, QString *errorMessage);
++
++private:
++    QJsonObject buildMappings() const;
++    QJsonObject buildControllers() const;
++
++    Context *m_context = nullptr;
++    MainWindow *m_mainWindow = nullptr;
++    std::array<ControllerInputs, AllInputs::MAXJOYS> m_controllers{};
++    bool m_panelVisible = false;
++};
++
++#endif
+diff --git a/src/program/IpcBridgeTools.cpp b/src/program/IpcBridgeTools.cpp
+new file mode 100644
+index 00000000..68038989
+--- /dev/null
++++ b/src/program/IpcBridgeTools.cpp
+@@ -0,0 +1,336 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "IpcBridgeTools.h"
++
++#include "Context.h"
++#include "GameLoop.h"
++#include "lua/Callbacks.h"
++#include "lua/LuaFunctionList.h"
++#include "lua/Main.h"
++#include "ramsearch/MemAccess.h"
++#include "ramsearch/MemScanner.h"
++#include "ui/MainWindow.h"
++
++#include <QtCore/QByteArray>
++#include <QtCore/QJsonArray>
++
++#include <algorithm>
++#include <cstring>
++
++IpcBridgeTools::IpcBridgeTools(Context *context, MainWindow *mainWindow, QObject *parent)
++    : QObject(parent)
++    , m_context(context)
++    , m_mainWindow(mainWindow)
++    , m_scanner(std::make_unique<MemScanner>())
++{
++    if (m_mainWindow && m_mainWindow->gameLoop) {
++        connect(m_mainWindow->gameLoop, &GameLoop::gameInfoChanged, this,
++                [this](GameInfo info) {
++            m_gameInfo = info;
++            m_hasGameInfo = true;
++        });
++        connect(m_mainWindow->gameLoop, &GameLoop::getTimeTrace, this,
++                [this](int type, unsigned long long hash, std::string stacktrace) {
++            for (TraceEntry &entry : m_traces) {
++                if (entry.type == type && entry.hash == hash) {
++                    ++entry.count;
++                    return;
++                }
++            }
++            if (m_traces.size() < 2000)
++                m_traces.append(TraceEntry{type, hash, QString::fromStdString(stacktrace), 1});
++        });
++    }
++}
++
++IpcBridgeTools::~IpcBridgeTools() = default;
++
++bool IpcBridgeTools::handles(const QString &command) const
++{
++    return command == QStringLiteral("tools.gameInfo")
++        || command.startsWith(QStringLiteral("tools.lua."))
++        || command.startsWith(QStringLiteral("tools.trace."))
++        || command.startsWith(QStringLiteral("tools.hex."))
++        || command.startsWith(QStringLiteral("tools.ramWatch."))
++        || command.startsWith(QStringLiteral("tools.ramWatchEdit."))
++        || command.startsWith(QStringLiteral("tools.ramSearch."));
++}
++
++void IpcBridgeTools::ensureMemAccess() const
++{
++    if (m_context->status == Context::ACTIVE && m_context->game_pid > 0
++        && (!MemAccess::isInited() || MemAccess::getPid() != m_context->game_pid)) {
++        MemAccess::init(m_context->game_pid, static_cast<int>(sizeof(void *)));
++    }
++}
++
++QJsonObject IpcBridgeTools::gameInfoJson() const
++{
++    return QJsonObject{
++        {QStringLiteral("available"), m_hasGameInfo},
++        {QStringLiteral("video"), m_gameInfo.video},
++        {QStringLiteral("audio"), m_gameInfo.audio},
++        {QStringLiteral("keyboard"), m_gameInfo.keyboard},
++        {QStringLiteral("mouse"), m_gameInfo.mouse},
++        {QStringLiteral("joystick"), m_gameInfo.joystick},
++        {QStringLiteral("openglMajor"), m_gameInfo.opengl_major},
++        {QStringLiteral("openglMinor"), m_gameInfo.opengl_minor},
++        {QStringLiteral("openglProfile"), static_cast<int>(m_gameInfo.opengl_profile)},
++    };
++}
++
++QJsonObject IpcBridgeTools::luaFilesJson() const
++{
++    QJsonArray files;
++    const auto &list = Lua::Callbacks::getList().fileList;
++    for (size_t i = 0; i < list.size(); ++i) {
++        files.append(QJsonObject{
++            {QStringLiteral("index"), static_cast<int>(i)},
++            {QStringLiteral("path"), QString::fromStdString(list[i].file.string())},
++            {QStringLiteral("name"), QString::fromStdString(list[i].filename.string())},
++            {QStringLiteral("enabled"), list[i].enabled},
++        });
++    }
++    return QJsonObject{{QStringLiteral("files"), files}};
++}
++
++QJsonObject IpcBridgeTools::traceJson() const
++{
++    QJsonArray entries;
++    for (const TraceEntry &e : m_traces) {
++        entries.append(QJsonObject{
++            {QStringLiteral("type"), e.type},
++            {QStringLiteral("hash"), QString::number(e.hash, 16)},
++            {QStringLiteral("count"), e.count},
++            {QStringLiteral("stacktrace"), e.stacktrace},
++        });
++    }
++    return QJsonObject{
++        {QStringLiteral("enabled"), m_context->config.sc.time_trace},
++        {QStringLiteral("busyLoopDetection"), m_context->config.sc.busyloop_detection},
++        {QStringLiteral("busyLoopHash"), QString::number(m_context->config.sc.busy_loop_hash, 16)},
++        {QStringLiteral("entries"), entries},
++    };
++}
++
++QJsonObject IpcBridgeTools::watchListJson() const
++{
++    ensureMemAccess();
++    QJsonArray rows;
++    for (size_t i = 0; i < m_watches.size(); ++i) {
++        RamWatchDetailed *watch = m_watches[i].get();
++        rows.append(QJsonObject{
++            {QStringLiteral("index"), static_cast<int>(i)},
++            {QStringLiteral("address"), QString::number(static_cast<qulonglong>(watch->address), 16)},
++            {QStringLiteral("label"), QString::fromStdString(watch->label)},
++            {QStringLiteral("type"), watch->value_type},
++            {QStringLiteral("hex"), watch->hex},
++            {QStringLiteral("frozen"), watch->is_frozen},
++            {QStringLiteral("value"), m_context->status == Context::ACTIVE
++                ? QString::fromUtf8(watch->value_str())
++                : QString()},
++        });
++    }
++    return QJsonObject{{QStringLiteral("watches"), rows}};
++}
++
++QJsonObject IpcBridgeTools::stateSnapshot() const
++{
++    return QJsonObject{
++        {QStringLiteral("gameInfo"), gameInfoJson()},
++        {QStringLiteral("lua"), luaFilesJson()},
++        {QStringLiteral("trace"), traceJson()},
++        {QStringLiteral("memory"), QJsonObject{
++            {QStringLiteral("active"), m_context->status == Context::ACTIVE},
++            {QStringLiteral("watchCount"), static_cast<int>(m_watches.size())},
++            {QStringLiteral("scanCount"), static_cast<double>(m_scanner->scan_count())},
++        }},
++    };
++}
++
++QJsonObject IpcBridgeTools::dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                                     QString *errorCode, QString *errorMessage)
++{
++    auto fail = [&](const QString &code, const QString &message) {
++        *ok = false;
++        *errorCode = code;
++        *errorMessage = message;
++        return QJsonObject{};
++    };
++
++    if (command == QStringLiteral("tools.gameInfo"))
++        return gameInfoJson();
++
++    // Lua scripts
++    if (command == QStringLiteral("tools.lua.list"))
++        return luaFilesJson();
++    if (command == QStringLiteral("tools.lua.add")) {
++        const QString path = request.value(QStringLiteral("path")).toString();
++        if (path.isEmpty())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Lua script path is required"));
++        Lua::Callbacks::getList().addFile(path.toStdString());
++        return luaFilesJson();
++    }
++    if (command == QStringLiteral("tools.lua.remove")) {
++        const int row = request.value(QStringLiteral("index")).toInt(-1);
++        Lua::Callbacks::getList().removeForFile(row);
++        return luaFilesJson();
++    }
++    if (command == QStringLiteral("tools.lua.enable")) {
++        const int row = request.value(QStringLiteral("index")).toInt(-1);
++        const bool enabled = request.value(QStringLiteral("enabled")).toBool(true);
++        Lua::Callbacks::getList().switchForFile(row, enabled);
++        return luaFilesJson();
++    }
++    if (command == QStringLiteral("tools.lua.clear")) {
++        Lua::Callbacks::getList().clear();
++        return luaFilesJson();
++    }
++
++    // Time trace
++    if (command == QStringLiteral("tools.trace.get") || command == QStringLiteral("tools.trace.list"))
++        return traceJson();
++    if (command == QStringLiteral("tools.trace.clear")) {
++        m_traces.clear();
++        return traceJson();
++    }
++    if (command == QStringLiteral("tools.trace.setEnabled")) {
++        m_context->config.sc.time_trace = request.value(QStringLiteral("enabled")).toBool(false);
++        m_context->config.sc_modified = true;
++        return traceJson();
++    }
++    if (command == QStringLiteral("tools.trace.setBusyLoop")) {
++        m_context->config.sc.busyloop_detection = request.value(QStringLiteral("enabled")).toBool(false);
++        bool parsed = false;
++        const auto hash = request.value(QStringLiteral("hash")).toString().toULongLong(&parsed, 16);
++        if (parsed)
++            m_context->config.sc.busy_loop_hash = hash;
++        m_context->config.sc_modified = true;
++        return traceJson();
++    }
++
++    // Hex read/write
++    if (command == QStringLiteral("tools.hex.read")) {
++        if (m_context->status != Context::ACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Game is not active"));
++        ensureMemAccess();
++        bool addrOk = false;
++        const uintptr_t addr = static_cast<uintptr_t>(
++            request.value(QStringLiteral("address")).toString().toULongLong(&addrOk, 0));
++        if (!addrOk)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Invalid memory address"));
++        const int length = std::clamp(request.value(QStringLiteral("length")).toInt(256), 1, 4096);
++        QByteArray buffer(length, '\0');
++        const size_t read = MemAccess::read(buffer.data(), reinterpret_cast<void *>(addr), static_cast<size_t>(length));
++        buffer.resize(static_cast<int>(read));
++        return QJsonObject{
++            {QStringLiteral("address"), QString::number(static_cast<qulonglong>(addr), 16)},
++            {QStringLiteral("bytes"), QString::fromLatin1(buffer.toHex())},
++            {QStringLiteral("length"), static_cast<int>(read)},
++        };
++    }
++    if (command == QStringLiteral("tools.hex.write")) {
++        if (m_context->status != Context::ACTIVE)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Game is not active"));
++        ensureMemAccess();
++        bool addrOk = false;
++        const uintptr_t addr = static_cast<uintptr_t>(
++            request.value(QStringLiteral("address")).toString().toULongLong(&addrOk, 0));
++        if (!addrOk)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Invalid memory address"));
++        const QByteArray bytes = QByteArray::fromHex(request.value(QStringLiteral("bytes")).toString().toLatin1());
++        if (bytes.isEmpty())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("No bytes to write"));
++        const size_t written = MemAccess::write(const_cast<char *>(bytes.data()),
++                                                reinterpret_cast<void *>(addr),
++                                                static_cast<size_t>(bytes.size()));
++        return QJsonObject{{QStringLiteral("written"), static_cast<int>(written)}};
++    }
++
++    // RAM Watch
++    if (command == QStringLiteral("tools.ramWatch.list"))
++        return watchListJson();
++    if (command == QStringLiteral("tools.ramWatch.add") || command == QStringLiteral("tools.ramWatchEdit.save")) {
++        bool addrOk = false;
++        const uintptr_t addr = static_cast<uintptr_t>(
++            request.value(QStringLiteral("address")).toString().toULongLong(&addrOk, 0));
++        if (!addrOk)
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Invalid watch address"));
++        const int type = request.value(QStringLiteral("type")).toInt(0);
++        auto watch = std::make_unique<RamWatchDetailed>(addr, type);
++        watch->label = request.value(QStringLiteral("label")).toString().toStdString();
++        watch->hex = request.value(QStringLiteral("hex")).toBool(false);
++        watch->array_size = std::max(1, request.value(QStringLiteral("arraySize")).toInt(1));
++        watch->is_pointer = request.value(QStringLiteral("isPointer")).toBool(false);
++        watch->is_frozen = request.value(QStringLiteral("frozen")).toBool(false);
++        const int index = request.value(QStringLiteral("index")).toInt(-1);
++        if (index >= 0 && static_cast<size_t>(index) < m_watches.size())
++            m_watches[static_cast<size_t>(index)] = std::move(watch);
++        else
++            m_watches.push_back(std::move(watch));
++        return watchListJson();
++    }
++    if (command == QStringLiteral("tools.ramWatch.remove")) {
++        const int index = request.value(QStringLiteral("index")).toInt(-1);
++        if (index >= 0 && static_cast<size_t>(index) < m_watches.size())
++            m_watches.erase(m_watches.begin() + index);
++        return watchListJson();
++    }
++    if (command == QStringLiteral("tools.ramWatch.clear")) {
++        m_watches.clear();
++        return watchListJson();
++    }
++    if (command == QStringLiteral("tools.ramWatch.poke")) {
++        const int index = request.value(QStringLiteral("index")).toInt(-1);
++        if (index < 0 || static_cast<size_t>(index) >= m_watches.size())
++            return fail(QStringLiteral("invalid_input"), QStringLiteral("Watch index out of range"));
++        ensureMemAccess();
++        const int rc = m_watches[static_cast<size_t>(index)]->poke_value(
++            request.value(QStringLiteral("value")).toString().toUtf8().constData());
++        if (rc < 0)
++            return fail(QStringLiteral("request_rejected"), QStringLiteral("Failed to write watch value"));
++        return watchListJson();
++    }
++
++    // RAM Search basics
++    if (command == QStringLiteral("tools.ramSearch.reset")) {
++        m_scanner->clear();
++        return QJsonObject{{QStringLiteral("count"), 0}};
++    }
++    if (command == QStringLiteral("tools.ramSearch.results")) {
++        const uint64_t total = m_scanner->display_scan_count();
++        const int start = std::max(0, request.value(QStringLiteral("start")).toInt(0));
++        const int limit = std::clamp(request.value(QStringLiteral("count")).toInt(100), 1, 500);
++        const uint64_t end = std::min<uint64_t>(total, static_cast<uint64_t>(start + limit));
++        QJsonArray rows;
++        for (uint64_t i = static_cast<uint64_t>(start); i < end; ++i) {
++            rows.append(QJsonObject{
++                {QStringLiteral("address"), QString::number(static_cast<qulonglong>(m_scanner->get_address(static_cast<int>(i))), 16)},
++            });
++        }
++        return QJsonObject{
++            {QStringLiteral("total"), static_cast<double>(m_scanner->scan_count())},
++            {QStringLiteral("rows"), rows},
++        };
++    }
++
++    return fail(QStringLiteral("capability_unsupported"),
++                QStringLiteral("Unsupported tool command on official base: %1").arg(command));
++}
+diff --git a/src/program/IpcBridgeTools.h b/src/program/IpcBridgeTools.h
+new file mode 100644
+index 00000000..0d8bbd2b
+--- /dev/null
++++ b/src/program/IpcBridgeTools.h
+@@ -0,0 +1,77 @@
++/*
++    Copyright 2026 TasUI contributors
++
++    This file is part of libTAS.
++
++    libTAS is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    libTAS is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with libTAS.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef LIBTAS_IPCBRIDGETOOLS_H_INCLUDED
++#define LIBTAS_IPCBRIDGETOOLS_H_INCLUDED
++
++#include "../shared/GameInfo.h"
++#include "ramsearch/RamWatchDetailed.h"
++
++#include <QtCore/QJsonObject>
++#include <QtCore/QObject>
++#include <QtCore/QString>
++#include <QtCore/QVector>
++
++#include <memory>
++#include <vector>
++
++struct Context;
++class MainWindow;
++class MemScanner;
++
++/* Adapter for `tools.gameInfo`, `tools.lua.*`, `tools.trace.*`, and core
++ * `tools.memory` (`hex`, `ramWatch`, `ramSearch`) using existing public APIs
++ * without modifying ramsearch/, lua/, or src/library/. */
++class IpcBridgeTools final : public QObject
++{
++    Q_OBJECT
++
++public:
++    IpcBridgeTools(Context *context, MainWindow *mainWindow, QObject *parent = nullptr);
++    ~IpcBridgeTools() override;
++
++    bool handles(const QString &command) const;
++    QJsonObject stateSnapshot() const;
++    QJsonObject dispatch(const QString &command, const QJsonObject &request, bool *ok,
++                         QString *errorCode, QString *errorMessage);
++
++private:
++    struct TraceEntry {
++        int type = 0;
++        unsigned long long hash = 0;
++        QString stacktrace;
++        int count = 1;
++    };
++
++    QJsonObject gameInfoJson() const;
++    QJsonObject luaFilesJson() const;
++    QJsonObject traceJson() const;
++    QJsonObject watchListJson() const;
++    void ensureMemAccess() const;
++
++    Context *m_context = nullptr;
++    MainWindow *m_mainWindow = nullptr;
++    GameInfo m_gameInfo{};
++    bool m_hasGameInfo = false;
++    QVector<TraceEntry> m_traces;
++    std::vector<std::unique_ptr<RamWatchDetailed>> m_watches;
++    std::unique_ptr<MemScanner> m_scanner;
++};
++
++#endif
+diff --git a/src/program/Makefile.am b/src/program/Makefile.am
+index 2ba09eea..064ef0bc 100644
+--- a/src/program/Makefile.am
++++ b/src/program/Makefile.am
+@@ -4,6 +4,8 @@ libTAS_QTSOURCES = \
+     GameEvents.h \
+     GameLoop.h \
+     IpcBridge.h \
++    IpcBridgeInputs.h \
++    IpcBridgeTools.h \
+     movie/MovieFileChangeLog.h \
+     movie/MovieFileInputs.h \
+     lua/Print.h \
+@@ -86,6 +88,10 @@ libTAS_SOURCES = \
+     GameLoop.cpp \
+     GameThread.cpp \
+     IpcBridge.cpp \
++    IpcBridgeConfig.cpp \
++    IpcBridgeEditor.cpp \
++    IpcBridgeInputs.cpp \
++    IpcBridgeTools.cpp \
+     KeyMapping.cpp \
+     KeyMappingXcb.cpp \
+     main.cpp \
+-- 
+2.56.1
+

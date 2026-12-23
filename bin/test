@@ -2,7 +2,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-python3 tests/ui_inventory_check.py --libtas-source "${LIBTAS_SOURCE:?Set LIBTAS_SOURCE to the pinned libTAS checkout}"
+require_libtas=0
+if [[ "${1:-}" == "--require-libtas" ]]; then
+    require_libtas=1
+fi
+
+./bin/arch-check --report-debt
+
+if [[ -n "${LIBTAS_SOURCE:-}" ]]; then
+    python3 tests/ui_inventory_check.py --libtas-source "$LIBTAS_SOURCE"
+elif [[ "$require_libtas" -eq 1 ]]; then
+    printf 'error: --require-libtas specified but LIBTAS_SOURCE is not set\n' >&2
+    exit 2
+else
+    printf 'skip: tests/ui_inventory_check.py (LIBTAS_SOURCE not set; run with LIBTAS_SOURCE=... to audit pinned libTAS patch)\n'
+fi
+
 python3 tests/translation_catalog_check.py
 ./bin/build
 
@@ -11,13 +26,23 @@ geometry_dir="${TASUI_TEST_GEOMETRY_DIR:-}"
 test_build="$(mktemp -d)"
 trap 'rm -rf "$test_build"' EXIT
 geometry_dir="${geometry_dir:-$test_build/geometry}"
+
 geometry_build="$test_build/runner"
 mkdir "$geometry_build"
 qmake6 "$PWD/tests/geometry_runner.pro" -o "$geometry_build/Makefile"
 make -j"$(nproc)" -C "$geometry_build"
 python3 tests/geometry_check.py --run "$geometry_build/tasui_geometry_runner" "$geometry_dir" || status=1
-qmake6 "$PWD/tests/backend_preferences_test.pro" -o "$test_build/Makefile"
-make -j"$(nproc)" -C "$test_build"
-QT_QPA_PLATFORM=offscreen "$test_build/backend_preferences_test"
+
+prefs_build="$test_build/prefs"
+mkdir "$prefs_build"
+qmake6 "$PWD/tests/backend_preferences_test.pro" -o "$prefs_build/Makefile"
+make -j"$(nproc)" -C "$prefs_build"
+QT_QPA_PLATFORM=offscreen "$prefs_build/backend_preferences_test" || status=1
+
+compat_build="$test_build/compat"
+mkdir "$compat_build"
+qmake6 "$PWD/tests/protocol_compat_test.pro" -o "$compat_build/Makefile"
+make -j"$(nproc)" -C "$compat_build"
+QT_QPA_PLATFORM=offscreen "$compat_build/protocol_compat_test" || status=1
 
 exit "$status"

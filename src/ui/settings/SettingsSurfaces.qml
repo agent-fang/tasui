@@ -8,7 +8,7 @@ import "../.."
 Item {
     id: root
     property var backend
-    readonly property bool inactive: backend && backend.connected && backend.state.status === 0
+    readonly property bool inactive: backend && backend.connected && backend.state.statusName === "inactive"
     function open(surfaceId) {
         if (surfaceId === "executable-options") {
             executableOptions.open()

@@ -6,7 +6,7 @@ TasUI 按 1920×1080 请求初始窗口尺寸，屏幕逻辑可用区域较小�
 
 默认预览保持 16:9，宽和高分别以窗口宽和高的三分之二为上限。空间充足时，先达到上限的一边决定预览尺寸：1920×1080 窗口对应 1280×720 预览。游戏、影片和常规设置在预览下方按可用宽度排栏，超出时可滚动。拖动分隔条可在上限内调整预览大小；「面板 → 预览宽高比」可手动更换比例，两个上限仍然适用。
 
-![tasui](docs/screenshot.png)
+![TasUI 简体中文主界面：左侧输入编辑器，右侧游戏预览及三栏功能区](docs/screenshot.png)
 
 验收条件见 [Wayland 双窗口需求](docs/wayland-window-requirements.md)。
 
@@ -27,13 +27,18 @@ TasUI 按 1920×1080 请求初始窗口尺寸，屏幕逻辑可用区域较小�
 
 界面文案逐项对照原生菜单、控件、提示与对话框；翻译检查覆盖 QML/C++ 字面文案和固定 libTAS 版本的动态输入标签，并校验占位符与用户自定义按键名称。
 
+## 架构与协议
+
+分层边界、版本解耦策略、错误处理归属及已知技术债见 [架构说明](docs/architecture.md) 与 [后端 IPC 协议](docs/protocol.md)。开发约定见 [AGENTS.md](AGENTS.md)。
+
 ## 几何检查
 
 ```sh
-LIBTAS_SOURCE=/path/to/pinned/libTAS bin/test
+bin/test                                    # 独立运行架构门禁、翻译、构建、协议兼容、偏好与几何检查
+LIBTAS_SOURCE=/path/to/pinned/libTAS bin/test --require-libtas  # 额外校验旧版固定补丁清单
 ```
 
-1920×1080 界面与 1280×720 游戏是布局设计母版。实际窗口的尺寸和位置由合成器决定。`bin/test` 从 `LIBTAS_SOURCE` 的固定 revision 提取并检查后端源码；独立的几何测试程序在 offscreen 平台加载与发行版相同的 QML，并在多种窗口尺寸下导出可见元素坐标、尺寸、边框与圆角：
+1920×1080 界面与 1280×720 游戏是布局设计母版。实际窗口的尺寸和位置由合成器决定。`bin/test` 默认不依赖 `LIBTAS_SOURCE`，可独立验证 TasUI；提供 `LIBTAS_SOURCE` 时会额外提取固定 revision 并运行清单检查。独立的几何测试程序在 offscreen 平台加载与发行版相同的 QML，并在多种窗口尺寸下导出可见元素坐标、尺寸、边框与圆角：
 
 - 所有交互控件高度为 36 px；按钮、输入框、下拉框、数值框的填充块必须与控件矩形完全重合（上下左右误差 ≤ 0.6 px）。
 - 同一行内水平相邻、垂直重叠的控件，顶端与底端对齐（容差 0.6 px）。
@@ -58,13 +63,12 @@ LIBTAS_SOURCE=/path/to/pinned/libTAS bin/test
 ## 构建
 
 ```sh
-bin/build              # qmake6 + make -> build/tasui
-bin/build-hyprland-plugin # 用本机 Hyprland 的头文件构建显示插件
-bin/build-libTAS "$LIBTAS_SOURCE" # 应用固定补丁并构建上游后端
+bin/build                                  # qmake6 + make -> build/tasui
+bin/build-hyprland-plugin                  # 用本机 Hyprland 的头文件构建显示插件
+bin/build-libTAS /path/to/official/libTAS  # 应用 patches/v1/*.patch 并构建官方基线后端
 ```
 
-
-`bin/build-libTAS` 仅接受 revision `8eef3f194c6092fc4cc7f269aed9455e82fd148b`，在传入的源码树中应用 `patches/libTAS-typed-ui-ipc.patch`，再运行上游 autotools/configure/make 构建流程，不执行 install 或 AppImage。该命令会修改并构建该源码树。
+`bin/build-libTAS` 默认将 `patches/v1/*.patch` 应用于官方 `clementgallet/libTAS` 源码树（如 `03eabffe`），并执行 autotools/configure/make；如需复现已弃用的历史 `8eef3f1` 构建，可显式传入 `--legacy`。详情见 [patches/README.md](patches/README.md)。
 
 插件与运行中的 Hyprland 使用同一构建 ABI。升级 Hyprland 后，重新构建并载入插件。
 
@@ -82,7 +86,7 @@ bin/install        # 构建 Arch 包并安装
 hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
 ```
 
-使用源码构建时，改用 `build/hyprland-preview.so` 的绝对路径。本版 TasUI 要求 `hyprctl tasui-preview version` 返回 `2`。升级时先结束游戏会话，再卸载旧插件并载入新构建。插件缺失或版本不兼容时，TasUI 会显示提示。
+使用源码构建时，改用 `build/hyprland-preview.so` 的绝对路径。本版 TasUI 要求 `hyprctl tasui-preview version` 返回 `2`；`hyprctl tasui-preview status` 返回 `ok` 或缺失的可选 hook 名称。`bin/build-hyprland-plugin` 按本机安装的 Hyprland 头文件构建，`hyprland/compat.hpp` 根据头文件布局自动选择窗口 API（0.57+ 的 window-backend API 或 0.56 及更早的旧 API），hook 按导出的函数名和稳定签名片段查找，可选 hook 缺失时降级而不是让整个插件失败。Hyprland 升级时先结束游戏会话，卸载旧插件，重新运行 `bin/build-hyprland-plugin` 并载入新构建。插件缺失或版本不兼容时，TasUI 会显示提示。
 
 ## 使用
 
@@ -99,6 +103,8 @@ hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
 - 复制后打开「帧数 → 输入剪贴板归档」，输入名称并保存。可保存多份；重开 TasUI 后仍可复制回系统剪贴板，或直接粘贴到选区、插入为新帧。替换和删除归档均需确认。
 - 在编辑器中按 `Home`／`End` 到首尾。按住鼠标右键向下滚动推进一帧，暂停时向上滚动回退一帧。历史编辑需要可用存档；编辑器显示存档加载和定位进度。
 - 选择「添加布尔输入列」后按目标键，使用 libTAS 的输入映射。拖动输入列标题调整顺序；拖动模拟输入列标题的右边缘调整列宽。
+- 点击编辑器菜单右侧的「运行」，输入目标帧并确认。运行沿用界面的「快进」开关和速度设置，到达该帧后暂停。编辑器右侧还提供「保存状态」「加载状态」「加载分支」的 1–10 号槽位。
+- 存档列在对应帧显示槽号。同一帧有多个存档时列出所有槽号。三个槽位菜单在已占用槽位后标注帧号；覆盖保存会更新两处显示。
 
 ## QML 界面与功能
 
@@ -121,6 +127,6 @@ hyprctl plugin load /usr/lib/tasui/hyprland-preview.so
 
 ## 后端协议
 
-`--ipc` 当前支持：`state`、`control.pause|fastforward|seek|frameAdvance|save|load|loadBranch|start|stop|speed|setRealtime|encode|autoRestart|pauseAtFrame|fastforwardMode|fastforwardRender|screenshot`、`input.mouseRelative`、`executable.options.get|set`、`settings.runtime.get|set`、`settings.movie.get|set`、`settings.paths.get|set`、`movie.author|annotations.get|annotations.set|skipSettings|export|initial|settings.get|settings.set|save`、`encode.config.get|set|default`、`preview.frame`、`inputs.available|addColumn|flag|meta|range|set|insert|remove`、`editor.setVisible|undo|redo|events.get|events.set`、`markers.list|add|remove`、`tools.gameInfo` 与 `tools.ramSearch.*|ramWatch.*|ramWatchEdit.*|pointerScan.*|hex.*|lua.*|trace.*`。`native.show` 和 `editor.editEvents` 已移除。
+`--ipc` 当前支持：`state`、`control.pause|fastforward|seek|runToFrame|frameAdvance|save|load|loadBranch|start|stop|speed|setRealtime|encode|autoRestart|pauseAtFrame|fastforwardMode|fastforwardRender|screenshot`、`input.mouseRelative`、`executable.options.get|set`、`settings.runtime.get|set`、`settings.movie.get|set`、`settings.paths.get|set`、`movie.author|annotations.get|annotations.set|skipSettings|export|initial|settings.get|settings.set|save`、`encode.config.get|set|default`、`preview.frame`、`inputs.available|addColumn|flag|meta|range|set|insert|remove`、`editor.setVisible|undo|redo|events.get|events.set`、`markers.list|add|remove`、`tools.gameInfo` 与 `tools.ramSearch.*|ramWatch.*|ramWatchEdit.*|pointerScan.*|hex.*|lua.*|trace.*`。`native.show` 和 `editor.editEvents` 已移除。
 
-`control.stop` 请求正常退出；重复发送不会强制结束。前端等待 `status=0` 和 `gameWindowId=0`。超时仍在退出时，经用户确认发送 `control.forceStop`；后端仅在 `QUITTING` 状态接受。升级前端时同时更新补丁后端。
+`control.stop` 请求正常退出；重复发送不会强制结束。前端等待 `status=inactive` 和 `gameWindowId=0`。超时仍在退出时，经用户确认发送 `control.forceStop`；后端仅在 `QUITTING` 状态接受。TasUI 连接后端时通过 `protocol.hello` 协商版本与能力，可兼容 v1.x 后端并自动回退至旧版无握手 v0 后端。

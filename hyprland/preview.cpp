@@ -1,21 +1,10 @@
-#include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/desktop/Workspace.hpp>
-#include <hyprland/src/desktop/state/WindowState.hpp>
-#include <hyprland/src/desktop/state/ViewHitTester.hpp>
-#include <hyprland/src/desktop/view/Window.hpp>
-#include <hyprland/src/layout/LayoutManager.hpp>
-#include <hyprland/src/layout/target/Target.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/plugins/PluginAPI.hpp>
-#include <hyprland/src/render/Renderer.hpp>
-#include <hyprland/src/render/pass/RectPassElement.hpp>
-#include <hyprland/src/xwayland/XSurface.hpp>
-#include <wayland-server-core.h>
+#include "compat.hpp"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <cstdio>
 #include <iterator>
 #include <optional>
 #include <stdexcept>
@@ -24,13 +13,16 @@
 #include <utility>
 
 namespace {
+namespace C = TasUI::Compat;
 using Desktop::View::CWindow;
 using Desktop::View::IGeometric;
 
 constexpr std::string_view commandName = "tasui-preview";
 constexpr int syncIntervalMs = 16;
+#if !TASUI_HYPR_VIEW_BACKEND_API
 constexpr uint64_t previewSuppressions = Desktop::View::SUPPRESS_FULLSCREEN | Desktop::View::SUPPRESS_MAXIMIZE
     | Desktop::View::SUPPRESS_ACTIVATE;
+#endif
 
 struct Request {
     uint32_t xid;
@@ -49,7 +41,7 @@ struct Game {
     PHLWINDOWREF window;
     pid_t hostPid;
     Vector2D nativeSize;
-    uint64_t addedSuppressions;
+    C::SuppressionState suppression;
     uint16_t originalGroupRules;
     bool originalPin;
     bool originalOverFullscreen;
@@ -61,22 +53,27 @@ struct Game {
 };
 
 HANDLE pluginHandle;
-CFunctionHook *sizeHook, *configureHook, *stackHook, *renderHook, *blurHook, *hitTestHook;
+CFunctionHook *sizeHook, *configureHook, *stackHook, *renderHook, *blurHook, *blurNoArgHook, *hitTestHook, *activateHook;
 wl_event_source *syncTimer;
+#if TASUI_HYPR_VIEW_BACKEND_API
+SP<IPC::Socket1::SCommand> commandRegistration;
+#else
 SP<SHyprCtlCommand> commandRegistration;
+#endif
 CHyprSignalListener openEarlyListener, openListener, openLateListener, closeListener, destroyListener;
 std::unordered_map<pid_t, Request> requests;
 std::unordered_map<CWindow *, Game> games;
+std::string degradedFeatures = "ok";
 
 uint32_t xidOf(const CWindow &window)
 {
-    return window.m_isX11 && window.m_xwaylandSurface ? window.m_xwaylandSurface->m_xID : 0;
+    return C::xidOf(window);
 }
 
 PHLWINDOW findHost(pid_t pid)
 {
     for (const auto &window : Desktop::windowState()->windows()) {
-        if (window->m_isMapped && !window->m_isX11 && window->m_class == "tasui" && window->getPID() == pid)
+        if (window && C::mapped(*window) && !C::isX11(*window) && C::appID(*window) == "tasui" && C::pidOf(*window) == pid)
             return window;
     }
     return nullptr;
@@ -85,7 +82,7 @@ PHLWINDOW findHost(pid_t pid)
 PHLWINDOW findGame(uint32_t xid)
 {
     for (const auto &window : Desktop::windowState()->windows()) {
-        if (window->m_isMapped && xidOf(*window) == xid)
+        if (window && C::mapped(*window) && C::xidOf(*window) == xid)
             return window;
     }
     return nullptr;
@@ -95,7 +92,7 @@ const Request *pairedRequest(const PHLWINDOW &window)
 {
     if (requests.empty())
         return nullptr;
-    const auto request = requests.find(window->getPID());
+    const auto request = requests.find(C::pidOf(*window));
     if (request == requests.end() || request->second.host != window)
         return nullptr;
     const auto game = games.find(request->second.game.get());
@@ -106,7 +103,7 @@ const Request *pairedRequest(const PHLWINDOW &window)
 
 const Request *gameRequest(const PHLWINDOW &window)
 {
-    if (!window->m_isX11)
+    if (!window || !C::isX11(*window))
         return nullptr;
     const auto game = games.find(window.get());
     if (game == games.end() || !game->second.placement)
@@ -115,6 +112,39 @@ const Request *gameRequest(const PHLWINDOW &window)
     return request == requests.end() ? nullptr : &request->second;
 }
 
+#if TASUI_HYPR_VIEW_BACKEND_API
+void renderWindow(Render::IHyprRenderer *renderer, Render::CRenderContext &ctx, PHLWINDOW window, PHLMONITOR monitor,
+                  const Render::SWindowRenderPresentation &presentation, const Time::steady_tp &time,
+                  bool decorate, Render::eRenderPassMode mode, bool ignorePosition, bool standalone)
+{
+    const auto original = reinterpret_cast<void (*)(Render::IHyprRenderer *, Render::CRenderContext &, PHLWINDOW, PHLMONITOR,
+        const Render::SWindowRenderPresentation &, const Time::steady_tp &, bool, Render::eRenderPassMode, bool, bool)>(renderHook->m_original);
+    if (!standalone && !ignorePosition) {
+        // A paired game is drawn once at its host's stack position, not as a floating window.
+        if (gameRequest(window))
+            return;
+        if (mode != Render::RENDER_PASS_POPUP && !C::isX11(*window) && C::appID(*window) == "tasui") {
+            if (const auto *request = pairedRequest(window); request && C::mapped(*window) && !window->isHidden() && presentation.alphaVisible) {
+                const auto surface = window->getWindowMainSurfaceBox();
+                auto box = CBox{surface.pos() + request->rect.pos(), request->rect.size()}.intersection(surface);
+                if (!box.empty()) {
+                    box.translate(presentation.workspaceOffset + presentation.floatingOffset - monitor->m_position).scale(monitor->m_scale).round();
+                    CRectPassElement::SRectData matte{};
+                    matte.box = box;
+                    matte.color = CHyprColor(0, 0, 0, presentation.fadeAlpha);
+                    Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(matte));
+                    const auto game = request->game.lock();
+                    if (game && C::mapped(*game) && !game->isHidden()) {
+                        auto gamePresentation = game->presentation().renderPresentation();
+                        original(renderer, ctx, game, monitor, gamePresentation, time, false, Render::RENDER_PASS_MAIN, false, false);
+                    }
+                }
+            }
+        }
+    }
+    original(renderer, ctx, std::move(window), std::move(monitor), presentation, time, decorate, mode, ignorePosition, standalone);
+}
+#else
 void renderWindow(Render::IHyprRenderer *renderer, PHLWINDOW window, PHLMONITOR monitor,
                   const Time::steady_tp &time, bool decorate, Render::eRenderPassMode mode,
                   bool ignorePosition, bool standalone)
@@ -145,7 +175,29 @@ void renderWindow(Render::IHyprRenderer *renderer, PHLWINDOW window, PHLMONITOR 
     }
     original(renderer, std::move(window), std::move(monitor), time, decorate, mode, ignorePosition, standalone);
 }
+#endif
 
+#if TASUI_HYPR_VIEW_BACKEND_API
+bool shouldBlur(const CWindow *window, const Render::SWindowRenderPresentation &presentation)
+{
+    if (window && !C::isX11(*window) && C::appID(*window) == "tasui") {
+        const auto self = window->m_self.lock();
+        if (self && pairedRequest(self))
+            return false;
+    }
+    return reinterpret_cast<bool (*)(const CWindow *, const Render::SWindowRenderPresentation &)>(blurHook->m_original)(window, presentation);
+}
+
+bool shouldBlurNoArgs(const CWindow *window)
+{
+    if (window && !C::isX11(*window) && C::appID(*window) == "tasui") {
+        const auto self = window->m_self.lock();
+        if (self && pairedRequest(self))
+            return false;
+    }
+    return reinterpret_cast<bool (*)(const CWindow *)>(blurNoArgHook->m_original)(window);
+}
+#else
 bool shouldBlur(Render::IHyprRenderer *renderer, PHLWINDOW window)
 {
     // The transparent viewport reveals an already-composited game, not the desktop.
@@ -153,6 +205,7 @@ bool shouldBlur(Render::IHyprRenderer *renderer, PHLWINDOW window)
         return false;
     return reinterpret_cast<bool (*)(Render::IHyprRenderer *, PHLWINDOW)>(blurHook->m_original)(renderer, std::move(window));
 }
+#endif
 
 PHLWINDOW windowAt(const Desktop::CViewHitTester *tester, const Vector2D &pos, uint16_t properties, PHLWINDOW ignore)
 {
@@ -188,9 +241,19 @@ bool validSize(const Vector2D &size)
     return size.x > 1 && size.y > 1;
 }
 
-void reportNative(CWindow &window, const Game &game, bool force = false)
+void reportNative(CWindow &window, Game &game, bool force = false)
 {
-    const auto surface = window.m_xwaylandSurface.lock();
+#if TASUI_HYPR_VIEW_BACKEND_API
+    // Keep the X11 drawable at its native pixel size while the compositor scales it
+    // down to the preview rectangle. configure() converts the logical box through the
+    // backend scale, so pass nativeSize / surfaceScale as the logical extent.
+    const double scale = window.backend().surfaceScale();
+    if (scale <= 0.0)
+        return;
+    const CBox logicalBox{window.position(IGeometric::GEOMETRIC_GOAL), game.nativeSize / scale};
+    window.backend().configure(logicalBox, window.m_monitor.lock(), force);
+#else
+    const auto surface = C::x11Surface(window);
     if (!surface)
         return;
 
@@ -207,11 +270,12 @@ void reportNative(CWindow &window, const Game &game, bool force = false)
     // Hyprland emits the ICCCM ConfigureNotify for position-only changes. Keeping the
     // X dimensions identical leaves the drawable untouched; real geometry drives rendering.
     surface->configure({pos, game.nativeSize});
+#endif
 }
 
 void sendWindowSize(CWindow *window, bool force)
 {
-    if (window->m_isX11 && !games.empty()) {
+    if (C::isX11(*window) && !games.empty()) {
         if (const auto it = games.find(window); it != games.end()) {
             reportNative(*window, it->second, force);
             return;
@@ -244,14 +308,14 @@ bool place(const PHLWINDOW &window, const CBox &box)
         window->positionAnimation()->setValueAndWarp(box.pos());
     if (current.size() != box.size() || goal.size() != box.size())
         window->sizeAnimation()->setValueAndWarp(box.size());
-    window->updateWindowDecos();
+    C::updateDecorations(*window);
     g_pHyprRenderer->damageWindow(window);
     return true;
 }
 
 void stackAbove(const PHLWINDOW &host, const PHLWINDOW &game)
 {
-    if (!host->m_isFloating || game->isHidden() || host->isHidden() || game->m_workspace != host->m_workspace)
+    if (!C::floating(*host) || game->isHidden() || host->isHidden() || game->m_workspace != host->m_workspace)
         return;
 
     auto &stack = const_cast<std::vector<PHLWINDOW> &>(Desktop::windowState()->windows());
@@ -273,18 +337,28 @@ void moveToZ(Desktop::CWindowState *state, PHLWINDOW window, bool top)
     for (const auto &[pid, request] : requests) {
         const auto host = request.host.lock();
         const auto game = request.game.lock();
-        if (host && game && host->m_isMapped && game->m_isMapped && games.contains(game.get()))
+        if (host && game && C::mapped(*host) && C::mapped(*game) && games.contains(game.get()))
             stackAbove(host, game);
     }
 }
 
+#if TASUI_HYPR_VIEW_BACKEND_API
+void activate(CWindow *window, bool force)
+{
+    if (!force && window && games.contains(window))
+        return;
+    reinterpret_cast<void (*)(CWindow *, bool)>(activateHook->m_original)(window, force);
+}
+#endif
+
 bool moveToHost(const PHLWINDOW &window, const PHLWINDOW &host)
 {
     const auto target = window->layoutTarget();
-    const bool workspaceChanged = target->space() != host->m_workspace->m_space;
+    const auto hostSpace = C::workspaceSpace(host->m_workspace);
+    const bool workspaceChanged = target->space() != hostSpace;
     const bool monitorChanged = window->m_monitor != host->m_monitor;
     if (workspaceChanged)
-        target->assignToSpace(host->m_workspace->m_space);
+        target->assignToSpace(hostSpace);
     else if (window->m_workspace != host->m_workspace)
         window->moveToWorkspace(host->m_workspace);
     if (window->m_monitor != host->m_monitor) {
@@ -303,10 +377,11 @@ void syncGeometry(const PHLWINDOW &host, const PHLWINDOW &window, Game &game, co
     const double scale = std::min(bounds.w / game.nativeSize.x, bounds.h / game.nativeSize.y);
     const Vector2D size = game.nativeSize * scale;
     const bool hidden = host->isHidden() || bounds.empty() || size.x < 5 || size.y < 5
-        || game.clientRequestsHide || window->m_xwaylandSurface->m_minimized;
-    if (window->m_pinned != (host->m_pinned && !hidden)) {
+        || game.clientRequestsHide || C::x11Minimized(*window);
+    const bool wantPinned = C::pinned(*host) && !hidden;
+    if (C::pinned(*window) != wantPinned) {
         g_pHyprRenderer->damageWindow(window);
-        window->m_pinned = host->m_pinned && !hidden;
+        C::setPinned(*window, wantPinned);
         g_pHyprRenderer->damageWindow(window);
     }
     setPreviewHidden(window, game, hidden);
@@ -321,24 +396,32 @@ void syncGeometry(const PHLWINDOW &host, const PHLWINDOW &window, Game &game, co
         reportNative(*window, game, forceConfigure);
 }
 
+#if TASUI_HYPR_VIEW_BACKEND_API
+void onConfigureRequest(CWindow *window, const CBox &box)
+{
+    const auto original = reinterpret_cast<void (*)(CWindow *, const CBox &)>(configureHook->m_original);
+#else
 void onConfigureRequest(CWindow *window, CBox box)
 {
+    const auto original = reinterpret_cast<void (*)(CWindow *, CBox)>(configureHook->m_original);
+#endif
     const auto it = games.find(window);
-    if (it == games.end() || !window->m_isMapped) {
-        reinterpret_cast<void (*)(CWindow *, CBox)>(configureHook->m_original)(window, box);
+    if (it == games.end() || !C::mapped(*window)) {
+        original(window, box);
         return;
     }
 
     auto &game = it->second;
-    game.clientRequestsHide = !validSize(box.size());
+    const auto clientBox = C::configureClientBox(*window, box);
+    game.clientRequestsHide = !validSize(clientBox.size());
     if (!game.clientRequestsHide)
-        game.nativeSize = box.size();
+        game.nativeSize = clientBox.size();
 
     const auto gameWindow = game.window.lock();
     if (game.placement) {
         const auto request = requests.find(game.hostPid);
         if (request != requests.end()) {
-            if (auto host = request->second.host.lock()) {
+            if (const auto host = request->second.host.lock()) {
                 syncGeometry(host, gameWindow, game, request->second.rect, false, true);
                 return;
             }
@@ -346,9 +429,9 @@ void onConfigureRequest(CWindow *window, CBox box)
     } else {
         setPreviewHidden(gameWindow, game, game.clientRequestsHide);
         if (!game.clientRequestsHide) {
-            gameWindow->layoutTarget()->setPositionGlobal(CBox{window->xwaylandPositionToReal(box.pos()), window->xwaylandSizeToReal(game.nativeSize)},
-                                                         Layout::TARGET_UPDATE_NO_CLIENT_CONFIGURE);
-            window->finishAnimation();
+            const auto logicalBox = C::configureLogicalBox(*window, box, game.nativeSize);
+            gameWindow->layoutTarget()->setPositionGlobal(logicalBox, Layout::TARGET_UPDATE_NO_CLIENT_CONFIGURE);
+            gameWindow->finishAnimation();
         }
     }
     reportNative(*window, game, true);
@@ -362,34 +445,34 @@ void releaseGame(CWindow *key, bool restorePlacement)
 
     auto &game = it->second;
     if (auto window = game.window.lock()) {
-        window->m_suppressedEvents &= ~game.addedSuppressions;
-        window->m_groupRules = game.originalGroupRules;
-        window->m_noInitialFocus = game.originalNoInitialFocus;
-        if (restorePlacement && window->m_isMapped) {
+        C::restoreSuppression(*window, game.suppression);
+        C::restoreGroupRules(*window, game.originalGroupRules);
+        C::setNoInitialFocus(*window, game.originalNoInitialFocus);
+        if (restorePlacement && C::mapped(*window)) {
             const auto target = window->layoutTarget();
             if (game.placement) {
-                if (auto workspace = game.placement->workspace.lock())
-                    target->assignToSpace(workspace->m_space);
+                if (const auto workspace = game.placement->workspace.lock())
+                    target->assignToSpace(C::workspaceSpace(workspace));
             }
             // Release as an ordinary floating, native-size window. Retiling here
             // would force another drawable resize whenever the preview is cleared.
             const auto pos = game.placement ? game.placement->position : window->position(IGeometric::GEOMETRIC_GOAL);
-            const CBox box{pos, window->xwaylandSizeToReal(game.nativeSize)};
+            const CBox box{pos, C::logicalSizeForNative(*window, game.nativeSize)};
             target->setPositionGlobal(box);
             window->finishAnimation();
-            if (window->m_pinned != game.originalPin)
+            if (C::pinned(*window) != game.originalPin)
                 g_pHyprRenderer->damageWindow(window);
-            window->m_pinned = game.originalPin;
-            window->m_allowedOverFullscreen = game.originalOverFullscreen;
+            C::setPinned(*window, game.originalPin);
+            C::setAllowedOverFullscreen(*window, game.originalOverFullscreen);
             window->updateFullscreenInputState();
-            window->alpha(Desktop::View::WINDOW_ALPHA_FULLSCREEN)->setValueAndWarp(window->isBlockedByFullscreen() ? 0.f : 1.f);
+            C::setFullscreenAlpha(*window, window->isBlockedByFullscreen() ? 0.f : 1.f);
             setPreviewHidden(window, game, game.clientRequestsHide);
             reportNative(*window, game);
         } else {
-            window->m_pinned = game.originalPin;
-            window->m_allowedOverFullscreen = game.originalOverFullscreen;
+            C::setPinned(*window, game.originalPin);
+            C::setAllowedOverFullscreen(*window, game.originalOverFullscreen);
         }
-        window->updateX11SurfaceScale();
+        C::onReleasedSurfaceScale(*window);
     }
     games.erase(it);
 }
@@ -406,16 +489,16 @@ void clear(pid_t pid)
 
 Game &track(const PHLWINDOW &window, pid_t pid)
 {
-    return games.try_emplace(window.get(), Game{
-        .window = window,
-        .hostPid = pid,
-        .nativeSize = window->m_xwaylandSurface->m_geometry.size(),
-        .addedSuppressions = previewSuppressions & ~window->m_suppressedEvents,
-        .originalGroupRules = window->m_groupRules,
-        .originalPin = window->m_pinned,
-        .originalOverFullscreen = window->m_allowedOverFullscreen,
-        .originalNoInitialFocus = window->m_noInitialFocus,
-    }).first->second;
+    Game game;
+    game.window = window;
+    game.hostPid = pid;
+    game.nativeSize = C::rawClientSize(*window);
+    game.suppression = C::snapshotSuppression(*window);
+    game.originalGroupRules = C::groupRules(*window);
+    game.originalPin = C::pinned(*window);
+    game.originalOverFullscreen = C::allowedOverFullscreen(*window);
+    game.originalNoInitialFocus = C::noInitialFocus(*window);
+    return games.try_emplace(window.get(), std::move(game)).first->second;
 }
 
 bool syncRequest(pid_t pid, Request &request, bool resolve)
@@ -428,9 +511,9 @@ bool syncRequest(pid_t pid, Request &request, bool resolve)
         if (!window)
             request.game = window = findGame(request.xid);
     }
-    if (!host || !host->m_isMapped || !host->m_workspace || !host->m_monitor || !window || !window->m_isMapped || !window->m_xwaylandSurface
-        || window->isX11OverrideRedirect() || window->m_group || !window->layoutTarget()->space()
-        || !validSize(window->m_xwaylandSurface->m_geometry.size()))
+    if (!host || !C::mapped(*host) || !host->m_workspace || !host->m_monitor || !window || !C::mapped(*window)
+        || !C::isX11(*window) || C::overrideRedirect(*window) || C::hasGroup(*window) || !window->layoutTarget()->space()
+        || !validSize(C::rawClientSize(*window)))
         return false;
 
     const auto existing = games.find(window.get());
@@ -443,8 +526,8 @@ bool syncRequest(pid_t pid, Request &request, bool resolve)
     const bool newPair = !game.placement;
     if (newPair) {
         game.placement = Placement{window->m_workspace, window->position(IGeometric::GEOMETRIC_GOAL)};
-        window->m_groupRules = (window->m_groupRules & ~Desktop::View::GROUP_SET) | Desktop::View::GROUP_BARRED | Desktop::View::GROUP_DENY;
-        window->m_suppressedEvents |= previewSuppressions;
+        C::excludeFromGroups(*window);
+        C::applyPreviewSuppression(*window);
         for (auto it = games.begin(); it != games.end();) {
             const auto current = it++;
             if (current->first != window.get() && current->second.hostPid == pid)
@@ -453,22 +536,22 @@ bool syncRequest(pid_t pid, Request &request, bool resolve)
     }
     if (Fullscreen::controller()->getFullscreenModes(window).internal != Fullscreen::FSMODE_NONE)
         Fullscreen::controller()->setFullscreenMode(window, Fullscreen::FSMODE_NONE, Fullscreen::FSMODE_NONE);
-    const bool wasFloating = window->m_isFloating;
+    const bool wasFloating = C::floating(*window);
     if (!wasFloating)
         g_layoutManager->changeFloatingMode(window->layoutTarget());
 
     const bool moved = moveToHost(window, host);
     const bool overFullscreen = host->isAllowedOverFullscreen();
-    if (window->m_allowedOverFullscreen != overFullscreen) {
-        window->m_allowedOverFullscreen = overFullscreen;
+    if (C::allowedOverFullscreen(*window) != overFullscreen) {
+        C::setAllowedOverFullscreen(*window, overFullscreen);
         window->updateFullscreenInputState();
-        window->alpha(Desktop::View::WINDOW_ALPHA_FULLSCREEN)->setValueAndWarp(window->isBlockedByFullscreen() ? 0.f : 1.f);
+        C::setFullscreenAlpha(*window, window->isBlockedByFullscreen() ? 0.f : 1.f);
     }
     const bool wasHidden = window->isHidden();
     syncGeometry(host, window, game, request.rect, moved || newPair);
-    if (newPair || moved || !wasFloating || (wasHidden && !window->isHidden()) || game.hostFloating != host->m_isFloating)
+    if (newPair || moved || !wasFloating || (wasHidden && !window->isHidden()) || game.hostFloating != C::floating(*host))
         stackAbove(host, window);
-    game.hostFloating = host->m_isFloating;
+    game.hostFloating = C::floating(*host);
     return true;
 }
 
@@ -485,7 +568,7 @@ int tick(void *)
 void onOpenEarly(const PHLWINDOW &window)
 {
     const auto xid = xidOf(*window);
-    if (!xid || window->isX11OverrideRedirect() || !validSize(window->m_xwaylandSurface->m_geometry.size()))
+    if (!xid || C::overrideRedirect(*window) || !validSize(C::rawClientSize(*window)))
         return;
 
     pid_t pid = 0;
@@ -497,7 +580,7 @@ void onOpenEarly(const PHLWINDOW &window)
         }
     }
     if (!pid) {
-        if (window->m_xwaylandSurface->m_parent || !window->m_xwaylandSurface->wantsFocus())
+        if (C::x11HasParent(*window) || !C::x11WantsFocus(*window))
             return;
         const auto env = window->getEnv();
         const auto marker = env.find("TASUI_HOST_PID");
@@ -508,34 +591,35 @@ void onOpenEarly(const PHLWINDOW &window)
         return;
 
     track(window, pid);
-    // openEarly runs after static rules, before insertion into the layout. Intercept
-    // the first configure so even a non-native layout size cannot resize the X client.
-    window->m_isFloating = true;
-    window->m_noInitialFocus = true;
-    window->m_groupRules = (window->m_groupRules & ~Desktop::View::GROUP_SET) | Desktop::View::GROUP_BARRED | Desktop::View::GROUP_DENY;
-    window->m_suppressedEvents |= previewSuppressions;
+    // openEarly runs after static rules and before the window enters the layout. Mark it
+    // floating and no-focus before mapWindow() uses both flags.
+    C::setFloatingInitial(*window, true);
+    C::setNoInitialFocus(*window, true);
+    C::excludeFromGroups(*window);
+    C::applyPreviewSuppression(*window);
 }
 
 void onOpen(const PHLWINDOW &window)
 {
     // A rule allowing input can clear no-initial-focus between openEarly and open.
     if (games.contains(window.get()))
-        window->m_noInitialFocus = true;
+        C::setNoInitialFocus(*window, true);
 }
 
 void onOpenLate(const PHLWINDOW &window)
 {
     if (const auto it = games.find(window.get()); it != games.end()) {
         auto &game = it->second;
-        window->m_noInitialFocus = game.originalNoInitialFocus;
+        C::setNoInitialFocus(*window, game.originalNoInitialFocus);
         if (!game.placement) {
             const auto pos = window->position(IGeometric::GEOMETRIC_GOAL);
-            window->layoutTarget()->setPositionGlobal(CBox{pos, window->xwaylandSizeToReal(game.nativeSize)});
+            const auto nativeLogical = C::logicalSizeForNative(*window, game.nativeSize);
+            window->layoutTarget()->setPositionGlobal(CBox{pos, nativeLogical});
             window->finishAnimation();
         }
     }
     for (auto &[pid, request] : requests) {
-        if ((request.xid == xidOf(*window) || (!window->m_isX11 && window->m_class == "tasui" && window->getPID() == pid))
+        if ((request.xid == xidOf(*window) || (!C::isX11(*window) && C::appID(*window) == "tasui" && C::pidOf(*window) == pid))
             && syncRequest(pid, request, true))
             wl_event_source_timer_update(syncTimer, syncIntervalMs);
     }
@@ -543,15 +627,15 @@ void onOpenLate(const PHLWINDOW &window)
 
 void onClose(const PHLWINDOW &window)
 {
-    if (window->m_isX11) {
+    if (C::isX11(*window)) {
         releaseGame(window.get(), false);
         return;
     }
     const auto request = std::find_if(requests.begin(), requests.end(), [&](const auto &item) { return item.second.host == window; });
     if (request != requests.end())
         clear(request->first);
-    else if (window->m_class == "tasui")
-        clear(window->getPID());
+    else if (C::appID(*window) == "tasui")
+        clear(C::pidOf(*window));
 }
 
 void onDestroy(const PHLWINDOWREF &window)
@@ -563,7 +647,7 @@ void onDestroy(const PHLWINDOWREF &window)
     std::erase_if(requests, [&](const auto &item) { return item.second.game == window; });
 }
 
-std::string handleCommand(eHyprCtlOutputFormat, std::string input)
+std::string handleCommandText(std::string_view input)
 {
     constexpr std::string_view separators = " \t\r\n";
     std::array<std::string_view, 8> words;
@@ -586,6 +670,8 @@ std::string handleCommand(eHyprCtlOutputFormat, std::string input)
         return "error: unknown command";
     if (count == 2 && words[1] == "version")
         return "2";
+    if (count == 2 && words[1] == "status")
+        return degradedFeatures;
 
     pid_t pid = 0;
     if (count == 3 && words[1] == "clear" && parseInt(words[2], pid) && pid > 1) {
@@ -605,7 +691,7 @@ std::string handleCommand(eHyprCtlOutputFormat, std::string input)
             return "error: X11 window belongs to another preview";
     }
     const auto window = findGame(xid);
-    if (window && (window->isX11OverrideRedirect() || window->m_group))
+    if (window && (C::overrideRedirect(*window) || C::hasGroup(*window)))
         return "error: game must be an independent X11 toplevel";
     if (window) {
         if (const auto it = games.find(window.get()); it != games.end() && it->second.hostPid != pid)
@@ -617,7 +703,10 @@ std::string handleCommand(eHyprCtlOutputFormat, std::string input)
             releaseGame(oldWindow.get(), true);
         requests.erase(old);
     }
-    auto &request = requests.try_emplace(pid, Request{.xid = xid, .game = window}).first->second;
+    Request fresh;
+    fresh.xid = xid;
+    fresh.game = window;
+    auto &request = requests.try_emplace(pid, std::move(fresh)).first->second;
     request.rect = {static_cast<double>(x), static_cast<double>(y), static_cast<double>(width), static_cast<double>(height)};
     request.controlsActive = controlsActive != 0;
     if (!syncRequest(pid, request, true))
@@ -626,19 +715,30 @@ std::string handleCommand(eHyprCtlOutputFormat, std::string input)
     return "ok";
 }
 
-CFunctionHook *installHook(std::string_view name, std::string_view signature, const void *destination)
+#if TASUI_HYPR_VIEW_BACKEND_API
+IPC::Socket1::SResponse handleSocket1(const IPC::Socket1::SRequest &request)
 {
-    for (const auto &match : HyprlandAPI::findFunctionsByName(pluginHandle, std::string(name))) {
-        if (match.demangled != signature)
-            continue;
-        auto *hook = HyprlandAPI::createFunctionHook(pluginHandle, match.address, destination);
-        if (hook && hook->hook())
-            return hook;
-        if (hook)
-            HyprlandAPI::removeFunctionHook(pluginHandle, hook);
-        break;
-    }
-    throw std::runtime_error("TasUI preview: cannot hook " + std::string(signature));
+    return IPC::Socket1::SResponse(handleCommandText(request.command));
+}
+#else
+std::string handleLegacyCommand(eHyprCtlOutputFormat, std::string input)
+{
+    return handleCommandText(input);
+}
+#endif
+
+CFunctionHook *installHook(std::string_view name, std::string_view demangledFragment, const void *destination)
+{
+    return C::installHook(pluginHandle, name, demangledFragment, destination);
+}
+
+void recordDegraded(std::string_view feature)
+{
+    if (degradedFeatures == "ok")
+        degradedFeatures = "missing:";
+    else
+        degradedFeatures += ",";
+    degradedFeatures += feature;
 }
 
 void unload()
@@ -659,7 +759,7 @@ void unload()
     requests.clear();
     while (!games.empty())
         releaseGame(games.begin()->first, true);
-    for (auto **hook : {&sizeHook, &configureHook, &stackHook, &renderHook, &blurHook, &hitTestHook}) {
+    for (auto **hook : {&sizeHook, &configureHook, &stackHook, &renderHook, &blurHook, &blurNoArgHook, &hitTestHook, &activateHook}) {
         if (*hook) {
             HyprlandAPI::removeFunctionHook(pluginHandle, *hook);
             *hook = nullptr;
@@ -679,17 +779,39 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle)
         throw std::runtime_error("TasUI preview: rebuild against the running Hyprland version");
     pluginHandle = handle;
     try {
+        renderHook = installHook("renderWindow", "Render::IHyprRenderer::renderWindow(", reinterpret_cast<const void *>(&renderWindow));
+        hitTestHook = installHook("windowAt", "Desktop::CViewHitTester::windowAt(", reinterpret_cast<const void *>(&windowAt));
+        if (!renderHook || !hitTestHook)
+            throw std::runtime_error("TasUI preview: required Hyprland hooks are unavailable");
+#if TASUI_HYPR_VIEW_BACKEND_API
+        sizeHook = installHook("sendWindowSize", "Desktop::View::CWindow::sendWindowSize(", reinterpret_cast<const void *>(&sendWindowSize));
+        if (!sizeHook)
+            recordDegraded("sendWindowSize");
+        configureHook = installHook("onConfigureRequest", "Desktop::View::CWindow::onConfigureRequest(", reinterpret_cast<const void *>(&onConfigureRequest));
+        if (!configureHook)
+            recordDegraded("onConfigureRequest");
+        stackHook = installHook("moveToZ", "Desktop::CWindowState::moveToZ(", reinterpret_cast<const void *>(&moveToZ));
+        if (!stackHook)
+            recordDegraded("moveToZ");
+        blurHook = installHook("shouldBlur", "Desktop::View::CWindow::shouldBlur(Render::SWindowRenderPresentation const&)",
+                               reinterpret_cast<const void *>(&shouldBlur));
+        if (!blurHook)
+            recordDegraded("shouldBlur");
+        blurNoArgHook = installHook("shouldBlur", "Desktop::View::CWindow::shouldBlur() const", reinterpret_cast<const void *>(&shouldBlurNoArgs));
+        activateHook = installHook("activate", "Desktop::View::CWindow::activate(", reinterpret_cast<const void *>(&activate));
+        if (!activateHook)
+            recordDegraded("activate");
+#else
         sizeHook = installHook("sendWindowSize", "Desktop::View::CWindow::sendWindowSize(bool)", reinterpret_cast<const void *>(&sendWindowSize));
         configureHook = installHook("onX11ConfigureRequest", "Desktop::View::CWindow::onX11ConfigureRequest(Hyprutils::Math::CBox)",
                                     reinterpret_cast<const void *>(&onConfigureRequest));
         stackHook = installHook("moveToZ", "Desktop::CWindowState::moveToZ(Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>, bool)",
                                 reinterpret_cast<const void *>(&moveToZ));
-        renderHook = installHook("renderWindow", "Render::IHyprRenderer::renderWindow(Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>, Hyprutils::Memory::CSharedPointer<Monitor::CMonitor>, std::chrono::time_point<std::chrono::_V2::steady_clock, std::chrono::duration<long, std::ratio<1l, 1000000000l> > > const&, bool, Render::eRenderPassMode, bool, bool)",
-                                 reinterpret_cast<const void *>(&renderWindow));
         blurHook = installHook("shouldBlur", "Render::IHyprRenderer::shouldBlur(Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>)",
                                reinterpret_cast<const void *>(&shouldBlur));
-        hitTestHook = installHook("windowAt", "Desktop::CViewHitTester::windowAt(Hyprutils::Math::Vector2D const&, unsigned short, Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>) const",
-                                  reinterpret_cast<const void *>(&windowAt));
+        if (!sizeHook || !configureHook || !stackHook)
+            throw std::runtime_error("TasUI preview: required Hyprland hooks are unavailable");
+#endif
         syncTimer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, &tick, nullptr);
         if (!syncTimer)
             throw std::runtime_error("TasUI preview: cannot create geometry timer");
@@ -699,7 +821,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle)
         openLateListener = events.openLate.listen(onOpenLate);
         closeListener = events.close.listen(onClose);
         destroyListener = events.destroy.listen(onDestroy);
-        commandRegistration = HyprlandAPI::registerHyprCtlCommand(handle, SHyprCtlCommand{std::string(commandName), false, handleCommand});
+#if TASUI_HYPR_VIEW_BACKEND_API
+        commandRegistration = HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{
+            .name = std::string(commandName),
+            .match = IPC::Socket1::COMMAND_MATCH_PREFIX,
+            .handler = handleSocket1,
+        });
+#else
+        commandRegistration = HyprlandAPI::registerHyprCtlCommand(handle, SHyprCtlCommand{std::string(commandName), false, handleLegacyCommand});
+#endif
         if (!commandRegistration)
             throw std::runtime_error("TasUI preview: cannot register hyprctl command");
     } catch (...) {

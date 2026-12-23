@@ -1191,7 +1191,7 @@ index 716b10b..423b61c 100644
      }
      else {
          throw std::runtime_error("unknown command: " + cmd.toStdString());
-@@ -515,14 +979,36 @@ QJsonObject IpcServer::handleState()
+@@ -515,14 +979,42 @@ QJsonObject IpcServer::handleState()
  
      QJsonObject state;
      state["status"] = static_cast<int>(context->status);
@@ -1204,6 +1204,12 @@ index 716b10b..423b61c 100644
 +    state["seekFrame"] = static_cast<double>(context->seek_frame);
 +    state["loadingSavestate"] = context->loading_savestate.load();
 +    state["rootFrame"] = static_cast<double>(SaveStateList::rootStateFramecount());
++    QJsonArray savestateFrames;
++    for (int slot = 1; slot <= 10; ++slot) {
++        const auto frame = context->status == Context::ACTIVE ? SaveStateList::get(slot).framecount : 0;
++        savestateFrames.append(frame ? static_cast<double>(frame) : -1);
++    }
++    state["savestateFrames"] = std::move(savestateFrames);
      state["paused"] = !context->config.sc.running;
      state["fastforward"] = context->config.sc.fastforward;
 +    state["speedDivisor"] = context->config.sc.speed_divisor;
@@ -12494,3 +12500,155 @@ diff --git a/src/program/movie/MovieFileInputs.cpp b/src/program/movie/MovieFile
 @@ -54 +54 @@
 -        setText(label.arg(first_frame).arg(last_frame));
 +        setRangeText(label);
+diff --git a/src/program/Context.h b/src/program/Context.h
+--- a/src/program/Context.h
++++ b/src/program/Context.h
+@@ -123,6 +123,20 @@
+ 
+     /* A frame number that we are seeking to */
+     uint64_t seek_frame = 0;
++    bool seek_preserve_fastforward = false;
++
++    void beginSeek(uint64_t frame, bool preserveFastforward = false) {
++        seek_frame = frame;
++        seek_preserve_fastforward = preserveFastforward;
++    }
++
++    void endSeek() {
++        seek_frame = 0;
++        if (!seek_preserve_fastforward)
++            config.sc.fastforward = false;
++        seek_preserve_fastforward = false;
++    }
++
+     std::atomic_bool loading_savestate{false};
+ 
+     /* Set when an external front-end shows its input editor. It has the same
+diff --git a/src/program/GameEvents.cpp b/src/program/GameEvents.cpp
+--- a/src/program/GameEvents.cpp
++++ b/src/program/GameEvents.cpp
+@@ -66,12 +66,8 @@
+                 context->config.sc.running = false;
+                 
+                 /* Disable seeking */
+-                if (context->seek_frame) {
+-                    context->seek_frame = 0;
+-
+-                    /* Disable fast-forward */
+-                    context->config.sc.fastforward = false;
+-                }
++                if (context->seek_frame)
++                    context->endSeek();
+                 
+                 emit sharedConfigChanged();
+                 context->config.sc_modified = true;
+@@ -84,13 +80,9 @@
+             context->config.sc.running = !context->config.sc.running;
+ 
+             /* Disable seeking */
+-            if (!context->config.sc.running && context->seek_frame) {
+-                context->seek_frame = 0;
++            if (!context->config.sc.running && context->seek_frame)
++                context->endSeek();
+ 
+-                /* Disable fast-forward */
+-                context->config.sc.fastforward = false;
+-            }
+-
+             emit sharedConfigChanged();
+             context->config.sc_modified = true;
+             return false;
+@@ -237,7 +229,7 @@
+                 /* Fast-forward to savestate frame */
+                 context->config.sc.recording = SharedConfig::RECORDING_READ;
+                 context->config.sc.movie_framecount = movie->inputs->nbFrames();
+-                context->seek_frame = movie->header->savestate_framecount;
++                context->beginSeek(movie->header->savestate_framecount);
+                 context->config.sc.running = true;
+                 context->config.sc_modified = true;
+ 
+diff --git a/src/program/GameLoop.cpp b/src/program/GameLoop.cpp
+--- a/src/program/GameLoop.cpp
++++ b/src/program/GameLoop.cpp
+@@ -186,12 +186,8 @@
+         }
+ 
+         if (context->seek_frame == (context->framecount + 1)) {
+-            /* Disable seek frame */
+-            context->seek_frame = 0;
+-
+-            /* Pause and disable fast-forward */
++            context->endSeek();
+             context->config.sc.running = false;
+-            context->config.sc.fastforward = false;
+             context->config.sc_modified = true;
+             emit sharedConfigChanged();
+         }
+diff --git a/src/program/IpcServer.cpp b/src/program/IpcServer.cpp
+--- a/src/program/IpcServer.cpp
++++ b/src/program/IpcServer.cpp
+@@ -472,11 +472,11 @@
+         }
+         result["fastforward"] = on;
+     }
+-    else if (cmd == "control.seek") {
++    else if (cmd == "control.seek" || cmd == "control.runToFrame") {
+         const qint64 frame = intValue(request, "frame", -1);
+         if (frame < 0)
+             throw std::runtime_error("invalid seek frame");
+-        if (!seekTo(static_cast<uint64_t>(frame), true))
++        if (!seekTo(static_cast<uint64_t>(frame), true, cmd == "control.runToFrame"))
+             throw std::runtime_error("no savestate before that frame");
+     }
+     else if (cmd == "control.frameAdvance") {
+@@ -1104,7 +1104,7 @@
+     return result;
+ }
+ 
+-bool IpcServer::seekTo(uint64_t frame, bool enforce)
++bool IpcServer::seekTo(uint64_t frame, bool enforce, bool preserveFastforward)
+ {
+     MovieFile &movie = mainWindow->gameLoop->movie;
+     if (!context->hotkey_pressed_queue.empty())
+@@ -1128,11 +1128,9 @@
+ 
+     const uint64_t stateFrame = (frame < current) ? SaveStateList::get(state).framecount : current;
+     if (frame > stateFrame) {
+-        if (!enforce && context->config.editor_rewind_seek)
+-            context->seek_frame = current;
+-        else
+-            context->seek_frame = frame;
+-        if (context->config.editor_rewind_fastforward)
++        context->beginSeek(!enforce && context->config.editor_rewind_seek ? current : frame,
++                           preserveFastforward);
++        if (!preserveFastforward && context->config.editor_rewind_fastforward)
+             context->hotkey_pressed_queue.push(HOTKEY_FASTFORWARD);
+         if (!context->config.sc.running)
+             context->hotkey_pressed_queue.push(HOTKEY_PLAYPAUSE);
+diff --git a/src/program/IpcServer.h b/src/program/IpcServer.h
+--- a/src/program/IpcServer.h
++++ b/src/program/IpcServer.h
+@@ -109,7 +109,7 @@
+     std::atomic<uint64_t> editorRevision{0};
+     std::atomic_bool screenshotPending{false};
+ 
+-    bool seekTo(uint64_t frame, bool enforce);
++    bool seekTo(uint64_t frame, bool enforce, bool preserveFastforward = false);
+     QJsonObject handlePreview();
+     QJsonObject handle(const QJsonObject &request, int clientFd = -1);
+     QJsonObject handlePreferences(const QString &command, const QJsonObject &request);
+diff --git a/src/program/ui/InputEditorModel.cpp b/src/program/ui/InputEditorModel.cpp
+--- a/src/program/ui/InputEditorModel.cpp
++++ b/src/program/ui/InputEditorModel.cpp
+@@ -1324,10 +1324,7 @@
+     
+     if (framecount > state_framecount) {
+         /* Seek to either the modified frame or the current frame */
+-        if (!enforce_seek && context->config.editor_rewind_seek)
+-            context->seek_frame = current_framecount;
+-        else
+-            context->seek_frame = framecount;
++        context->beginSeek(!enforce_seek && context->config.editor_rewind_seek ? current_framecount : framecount);
+ 
+         /* Freeze scroll until seek_frame is reached */
+         freeze_scroll = true;

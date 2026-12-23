@@ -66,7 +66,7 @@ ApplicationWindow {
     property string gameArgs: ""
     property string author: ""
     property bool recordingEnabled: true
-    property bool recording: true
+    property bool recording: backend.initialMovie === ""
     property bool skipSettings: false
     property bool skipSettingsUserSet: false
     property int fpsNum: 60
@@ -105,8 +105,8 @@ ApplicationWindow {
     readonly property var sessionBackend: backend
     readonly property var state: backend.state
     readonly property bool connected: backend.connected
-    readonly property bool activeGame: root.state.status === 2
-    readonly property bool canConfigureGame: !backend.sessionStarting && (!backend.sessionRunning || root.state.status === 0)
+    readonly property bool activeGame: root.state.statusName === "active"
+    readonly property bool canConfigureGame: !backend.sessionStarting && (!backend.sessionRunning || root.state.statusName === "inactive")
     readonly property bool hasMovie: root.connected && root.state.movieLoaded === true && !backend.sessionStarting
     onGamePathChanged: {
         launchProfile = ""
@@ -130,7 +130,7 @@ ApplicationWindow {
                 inputAuxSurfaces.frameNumber = root.selectedFrame
             inputAuxSurfaces.open(surfaceId)
         } else if (surfaceId === "input-mapping") {
-            if (!root.connected || (root.state.status === 0 && root.state.gamePath !== root.gamePath)) {
+            if (!root.connected || (root.state.statusName === "inactive" && root.state.gamePath !== root.gamePath)) {
                 backend.ensureConfiguration(root.gamePath)
                 root.mappingRequested = backend.sessionRunning && !backend.connected
                 if (!backend.connected)
@@ -239,7 +239,7 @@ ApplicationWindow {
     }
 
     function submitInitialOptions() {
-        if (root.state.status !== 0 || root.launchProfile !== root.gamePath)
+        if (root.state.statusName !== "inactive" || root.launchProfile !== root.gamePath)
             return
         backend.setInitialMovieOptions({fpsNum, fpsDen, elapsedSec, elapsedNsec, realSec, realNsec})
     }
@@ -272,12 +272,12 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Space"
-        enabled: root.activeGame && !table.activeFocus && !addKeyDialog.visible
+        enabled: root.activeGame && !table.activeFocus && !addKeyDialog.visible && !runToFrameDialog.visible
         onActivated: backend.pause(!root.state.paused)
     }
     Shortcut {
         sequence: "."
-        enabled: root.activeGame && !table.activeFocus && !addKeyDialog.visible
+        enabled: root.activeGame && !table.activeFocus && !addKeyDialog.visible && !runToFrameDialog.visible
         onActivated: backend.frameAdvance()
     }
     Shortcut {
@@ -304,7 +304,7 @@ ApplicationWindow {
                 root.realSec = root.state.initialRealSec ?? 0
                 root.realNsec = root.state.initialRealNsec ?? 0
             }
-            if (root.state.movieLoaded && root.state.recording === 2)
+            if (root.state.movieLoaded && root.state.recordingName === "playback")
                 root.author = root.state.authors ?? ""
         }
         function onMovieOpened(path) {
@@ -348,6 +348,7 @@ ApplicationWindow {
             scale: root.uiScale
             transformOrigin: Item.TopLeft
             sessionState: root.state
+            hktasStatus: backend.hktasStatus
             screenshotPath: root.lastScreenshot
             hasNotices: root.noticeText.length > 0
             onNoticesRequested: noticesDialog.open()
@@ -360,6 +361,41 @@ ApplicationWindow {
         height: parent.height / root.uiScale
         scale: root.uiScale
         transformOrigin: Item.TopLeft
+    }
+
+    component EditorMenuBar: MenuBar {
+        font.pixelSize: theme.fontSizeBody
+        background: Rectangle { color: theme.background }
+        delegate: MenuBarItem {
+            id: editorBarItem
+            implicitHeight: theme.controlHeight
+            horizontalPadding: 10
+            font.pixelSize: theme.fontSizeBody
+            background: Rectangle {
+                color: editorBarItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
+            }
+        }
+    }
+
+    component StateSlotMenu: Menu {
+        id: slotMenu
+        required property var selectSlot
+        Material.roundedScale: Material.NotRounded
+        font.pixelSize: theme.fontSizeBody
+
+        Instantiator {
+            model: 10
+            delegate: MenuItem {
+                required property int index
+                readonly property int slot: index + 1
+                readonly property int frame: backend.inputModel.savestateFrames[index] ?? -1
+                text: frame < 0 ? qsTr("Slot %1").arg(slot)
+                                : qsTr("Slot %1 (%2)").arg(slot).arg(frame)
+                onTriggered: slotMenu.selectSlot(slot)
+            }
+            onObjectAdded: (index, item) => slotMenu.insertItem(index, item)
+            onObjectRemoved: (index, item) => slotMenu.removeItem(item)
+        }
     }
 
     SplitView {
@@ -544,55 +580,6 @@ ApplicationWindow {
                             MenuItem { text: qsTr("Skipping all rendering"); onTriggered: backend.setFastForwardRender(2) }
                         }
                         MenuSeparator { }
-                        Menu {
-                            Material.roundedScale: Material.NotRounded
-                            title: qsTr("Save State")
-                            font.pixelSize: theme.fontSizeBody
-                            enabled: root.connected
-                            MenuItem { text: qsTr("Slot 1"); onTriggered: backend.saveState(1) }
-                            MenuItem { text: qsTr("Slot 2"); onTriggered: backend.saveState(2) }
-                            MenuItem { text: qsTr("Slot 3"); onTriggered: backend.saveState(3) }
-                            MenuItem { text: qsTr("Slot 4"); onTriggered: backend.saveState(4) }
-                            MenuItem { text: qsTr("Slot 5"); onTriggered: backend.saveState(5) }
-                            MenuItem { text: qsTr("Slot 6"); onTriggered: backend.saveState(6) }
-                            MenuItem { text: qsTr("Slot 7"); onTriggered: backend.saveState(7) }
-                            MenuItem { text: qsTr("Slot 8"); onTriggered: backend.saveState(8) }
-                            MenuItem { text: qsTr("Slot 9"); onTriggered: backend.saveState(9) }
-                            MenuItem { text: qsTr("Slot 10"); onTriggered: backend.saveState(10) }
-                        }
-                        Menu {
-                            Material.roundedScale: Material.NotRounded
-                            title: qsTr("Load State")
-                            font.pixelSize: theme.fontSizeBody
-                            enabled: root.connected
-                            MenuItem { text: qsTr("Slot 1"); onTriggered: backend.loadState(1) }
-                            MenuItem { text: qsTr("Slot 2"); onTriggered: backend.loadState(2) }
-                            MenuItem { text: qsTr("Slot 3"); onTriggered: backend.loadState(3) }
-                            MenuItem { text: qsTr("Slot 4"); onTriggered: backend.loadState(4) }
-                            MenuItem { text: qsTr("Slot 5"); onTriggered: backend.loadState(5) }
-                            MenuItem { text: qsTr("Slot 6"); onTriggered: backend.loadState(6) }
-                            MenuItem { text: qsTr("Slot 7"); onTriggered: backend.loadState(7) }
-                            MenuItem { text: qsTr("Slot 8"); onTriggered: backend.loadState(8) }
-                            MenuItem { text: qsTr("Slot 9"); onTriggered: backend.loadState(9) }
-                            MenuItem { text: qsTr("Slot 10"); onTriggered: backend.loadState(10) }
-                        }
-                        Menu {
-                            Material.roundedScale: Material.NotRounded
-                            title: qsTr("Load Branch")
-                            font.pixelSize: theme.fontSizeBody
-                            enabled: root.connected
-                            MenuItem { text: qsTr("Slot 1"); onTriggered: backend.loadBranch(1) }
-                            MenuItem { text: qsTr("Slot 2"); onTriggered: backend.loadBranch(2) }
-                            MenuItem { text: qsTr("Slot 3"); onTriggered: backend.loadBranch(3) }
-                            MenuItem { text: qsTr("Slot 4"); onTriggered: backend.loadBranch(4) }
-                            MenuItem { text: qsTr("Slot 5"); onTriggered: backend.loadBranch(5) }
-                            MenuItem { text: qsTr("Slot 6"); onTriggered: backend.loadBranch(6) }
-                            MenuItem { text: qsTr("Slot 7"); onTriggered: backend.loadBranch(7) }
-                            MenuItem { text: qsTr("Slot 8"); onTriggered: backend.loadBranch(8) }
-                            MenuItem { text: qsTr("Slot 9"); onTriggered: backend.loadBranch(9) }
-                            MenuItem { text: qsTr("Slot 10"); onTriggered: backend.loadBranch(10) }
-                        }
-                        MenuSeparator { }
                         MenuItem { text: qsTr("Game information..."); onTriggered: root.openSurface("game-information") }
                         MenuSeparator { }
                         MenuItem { text: qsTr("Ram Search..."); onTriggered: root.openSurface("ram-search") }
@@ -621,273 +608,288 @@ ApplicationWindow {
                     }
                 }
 
-                MenuBar {
-                    objectName: "editorMenuBar"
+                Flow {
                     Layout.fillWidth: true
-                    font.pixelSize: theme.fontSizeBody
-                    background: Rectangle {
-                        border.width: 0
-                        color: theme.background
-                    }
-                    delegate: MenuBarItem {
-                        id: editorBarItem
-                        implicitHeight: theme.controlHeight
-                        font.pixelSize: theme.fontSizeBody
-                        background: Rectangle {
-                            radius: 0
-                            border.width: 0
-                            color: editorBarItem.highlighted ? Qt.alpha(theme.accent, 0.18) : "transparent"
-                        }
-                    }
+                    EditorMenuBar {
+                        objectName: "editorMenuBar"
 
-                    Menu {
-                        Material.roundedScale: Material.NotRounded
-                        title: qsTr("Inputs")
-                        font.pixelSize: theme.fontSizeBody
-                        MenuItem {
-                            text: qsTr("Add boolean input column")
-                            enabled: root.hasMovie
-                            onTriggered: addKeyDialog.open()
+                        Menu {
+                            Material.roundedScale: Material.NotRounded
+                            title: qsTr("Inputs")
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem {
+                                text: qsTr("Add boolean input column")
+                                enabled: root.hasMovie
+                                onTriggered: addKeyDialog.open()
+                            }
+                            MenuItem {
+                                text: qsTr("Add analog input column")
+                                onTriggered: root.openSurface("analog-inputs")
+                            }
                         }
-                        MenuItem {
-                            text: qsTr("Add analog input column")
-                            onTriggered: root.openSurface("analog-inputs")
-                        }
-                    }
 
-                    Menu {
-                        id: frameMenu
-                        background: Rectangle {
-                            implicitWidth: 240
-                            color: theme.surface
-                        }
-                        Material.roundedScale: Material.NotRounded
-                        title: qsTr("Frames")
-                        objectName: "frameMenu"
-                        font.pixelSize: theme.fontSizeBody
+                        Menu {
+                            id: frameMenu
+                            background: Rectangle {
+                                implicitWidth: 240
+                                color: theme.surface
+                            }
+                            Material.roundedScale: Material.NotRounded
+                            title: qsTr("Frames")
+                            objectName: "frameMenu"
+                            font.pixelSize: theme.fontSizeBody
 
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Edit frame events")
-                                enabled: root.connected && root.selectedCount === 1 && root.selectedFrame >= (root.state.frame ?? 0)
-                                         && root.selectedFrame < backend.inputModel.frames()
-                                onTriggered: root.openSurface("input-events")
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Edit frame events")
+                                    enabled: root.connected && root.selectedCount === 1 && root.selectedFrame >= (root.state.frame ?? 0)
+                                             && root.selectedFrame < backend.inputModel.frames()
+                                    onTriggered: root.openSurface("input-events")
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Insert")
-                                shortcut: "Ctrl++"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("insert", 1)
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Insert")
+                                    shortcut: "Ctrl++"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.editFrames("insert", 1)
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Insert # frames")
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: insertFramesDialog.open()
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Insert # frames")
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: insertFramesDialog.open()
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: backend.markers.some(marker => marker.frame === root.selectedFrame)
-                                      ? qsTr("Edit marker") : qsTr("Add marker")
-                                shortcut: "Ctrl+M"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.openMarker(root.selectedFrame)
+                            MenuItem {
+                                action: Action {
+                                    text: backend.markers.some(marker => marker.frame === root.selectedFrame)
+                                          ? qsTr("Edit marker") : qsTr("Add marker")
+                                    shortcut: "Ctrl+M"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.openMarker(root.selectedFrame)
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Remove marker")
-                                shortcut: "Ctrl+R"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: backend.removeMarker(root.selectedFrame)
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Remove marker")
+                                    shortcut: "Ctrl+R"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: backend.removeMarker(root.selectedFrame)
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Duplicate")
-                                shortcut: "Ctrl+D"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("duplicate")
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Duplicate")
+                                    shortcut: "Ctrl+D"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.editFrames("duplicate")
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Delete")
-                                shortcut: "Ctrl+-"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("remove")
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Delete")
+                                    shortcut: "Ctrl+-"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.editFrames("remove")
+                                }
                             }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Truncate")
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: {
-                                    truncateMovieDialog.frame = root.selectionFirst
-                                    truncateMovieDialog.open()
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Truncate")
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: {
+                                        truncateMovieDialog.frame = root.selectionFirst
+                                        truncateMovieDialog.open()
+                                    }
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Clear")
+                                    shortcut: "Del"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.editFrames("clear")
+                                }
+                            }
+                            MenuSeparator { }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Copy")
+                                    shortcut: "Ctrl+C"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.editFrames("copy")
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Cut")
+                                    shortcut: "Ctrl+X"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                    onTriggered: root.editFrames("cut")
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Paste")
+                                    shortcut: "Ctrl+V"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                            && backend.inputClipboardAvailable
+                                    onTriggered: root.editFrames("paste")
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Paste Insert")
+                                    shortcut: "Ctrl+Shift+V"
+                                    enabled: root.connected && root.selectedFrame >= 0
+                                            && backend.inputClipboardAvailable
+                                    onTriggered: root.editFrames("pasteInsert")
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Input clipboard archive")
+                                onTriggered: inputClipboardDialog.open()
+                            }
+                            MenuSeparator { }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Undo")
+                                    shortcut: "Ctrl+Z"
+                                    enabled: root.connected
+                                    onTriggered: backend.undoEditor()
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Redo")
+                                    shortcut: "Ctrl+Shift+Z"
+                                    enabled: root.connected
+                                    onTriggered: backend.redoEditor()
                                 }
                             }
                         }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Clear")
-                                shortcut: "Del"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("clear")
-                            }
-                        }
-                        MenuSeparator { }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Copy")
-                                shortcut: "Ctrl+C"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("copy")
-                            }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Cut")
-                                shortcut: "Ctrl+X"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                onTriggered: root.editFrames("cut")
-                            }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Paste")
-                                shortcut: "Ctrl+V"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                        && backend.inputClipboardAvailable
-                                onTriggered: root.editFrames("paste")
-                            }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Paste Insert")
-                                shortcut: "Ctrl+Shift+V"
-                                enabled: root.connected && root.selectedFrame >= 0
-                                        && backend.inputClipboardAvailable
-                                onTriggered: root.editFrames("pasteInsert")
-                            }
-                        }
-                        MenuItem {
-                            text: qsTr("Input clipboard archive")
-                            onTriggered: inputClipboardDialog.open()
-                        }
-                        MenuSeparator { }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Undo")
-                                shortcut: "Ctrl+Z"
-                                enabled: root.connected
-                                onTriggered: backend.undoEditor()
-                            }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Redo")
-                                shortcut: "Ctrl+Shift+Z"
-                                enabled: root.connected
-                                onTriggered: backend.redoEditor()
-                            }
-                        }
-                    }
 
-                    Menu {
-                        objectName: "panelsMenu"
-                        Material.roundedScale: Material.NotRounded
-                        title: qsTr("Panels")
-                        font.pixelSize: theme.fontSizeBody
-                        MenuItem {
-                            text: qsTr("Markers")
-                            checkable: true
-                            checked: root.markersPanelVisible
-                            onTriggered: root.markersPanelVisible = checked
-                        }
-                        MenuItem { text: qsTr("Change Log"); onTriggered: root.openSurface("movie-change-log") }
                         Menu {
-                            id: previewAspectMenu
-                            objectName: "previewAspectMenu"
-                            title: qsTr("Preview aspect ratio")
+                            objectName: "panelsMenu"
+                            Material.roundedScale: Material.NotRounded
+                            title: qsTr("Panels")
+                            font.pixelSize: theme.fontSizeBody
+                            MenuItem {
+                                text: qsTr("Markers")
+                                checkable: true
+                                checked: root.markersPanelVisible
+                                onTriggered: root.markersPanelVisible = checked
+                            }
+                            MenuItem { text: qsTr("Change Log"); onTriggered: root.openSurface("movie-change-log") }
+                            Menu {
+                                id: previewAspectMenu
+                                objectName: "previewAspectMenu"
+                                title: qsTr("Preview aspect ratio")
 
+                                MenuItem {
+                                    text: "16:9"
+                                    checkable: true
+                                    checked: root.previewAspect === 16 / 9
+                                    onTriggered: root.previewAspect = 16 / 9
+                                }
+                                MenuItem {
+                                    text: "16:10"
+                                    checkable: true
+                                    checked: root.previewAspect === 16 / 10
+                                    onTriggered: root.previewAspect = 16 / 10
+                                }
+                                MenuItem {
+                                    text: "4:3"
+                                    checkable: true
+                                    checked: root.previewAspect === 4 / 3
+                                    onTriggered: root.previewAspect = 4 / 3
+                                }
+                            }
+                        }
+
+                        Menu {
+                            Material.roundedScale: Material.NotRounded
+                            title: qsTr("Options")
+                            font.pixelSize: theme.fontSizeBody
                             MenuItem {
-                                text: "16:9"
-                                checkable: true
-                                checked: root.previewAspect === 16 / 9
-                                onTriggered: root.previewAspect = 16 / 9
+                                action: Action {
+                                    text: qsTr("Disable autoscrolling")
+                                    shortcut: "Alt+D"
+                                    checkable: true
+                                    checked: root.disableAutoScroll
+                                    onTriggered: root.disableAutoScroll = checked
+                                }
                             }
                             MenuItem {
-                                text: "16:10"
-                                checkable: true
-                                checked: root.previewAspect === 16 / 10
-                                onTriggered: root.previewAspect = 16 / 10
+                                action: Action {
+                                    text: qsTr("Rewind seeks to current frame")
+                                    shortcut: "Alt+R"
+                                    checkable: true
+                                    enabled: root.connected
+                                    checked: root.state.rewindSeek === true
+                                    onTriggered: backend.setEditorOptions({rewindSeek: checked})
+                                }
                             }
                             MenuItem {
-                                text: "4:3"
-                                checkable: true
-                                checked: root.previewAspect === 4 / 3
-                                onTriggered: root.previewAspect = 4 / 3
+                                action: Action {
+                                    text: qsTr("Disable fastforward during rewind")
+                                    shortcut: "Alt+F"
+                                    checkable: true
+                                    enabled: root.connected
+                                    checked: root.state.rewindFastforward === false
+                                    onTriggered: backend.setEditorOptions({rewindFastforward: !checked})
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Autopause on markers")
+                                    shortcut: "Alt+A"
+                                    checkable: true
+                                    enabled: root.connected
+                                    checked: root.state.markerPause === true
+                                    onTriggered: backend.setEditorOptions({markerPause: checked})
+                                }
+                            }
+                            MenuItem {
+                                action: Action {
+                                    text: qsTr("Move markers on frame addition or removal")
+                                    shortcut: "Alt+M"
+                                    checkable: true
+                                    enabled: root.connected
+                                    checked: root.state.markerMove === true
+                                    onTriggered: backend.setEditorOptions({markerMove: checked})
+                                }
                             }
                         }
                     }
 
-                    Menu {
-                        Material.roundedScale: Material.NotRounded
-                        title: qsTr("Options")
-                        font.pixelSize: theme.fontSizeBody
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Disable autoscrolling")
-                                shortcut: "Alt+D"
-                                checkable: true
-                                checked: root.disableAutoScroll
-                                onTriggered: root.disableAutoScroll = checked
-                            }
+                    SquareButton {
+                        objectName: "runToFrameButton"
+                        text: qsTr("Run")
+                        enabled: root.activeGame && root.hasMovie
+                        onClicked: {
+                            runFrameInput.text = String(root.selectedFrame >= 0 ? root.selectedFrame
+                                                                             : root.playheadFrame)
+                            runToFrameDialog.open()
                         }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Rewind seeks to current frame")
-                                shortcut: "Alt+R"
-                                checkable: true
-                                enabled: root.connected
-                                checked: root.state.rewindSeek === true
-                                onTriggered: backend.setEditorOptions({rewindSeek: checked})
-                            }
+                    }
+
+                    EditorMenuBar {
+                        objectName: "editorStateMenuBar"
+                        enabled: root.activeGame
+                        StateSlotMenu {
+                            title: qsTr("Save State")
+                            selectSlot: slot => backend.saveState(slot)
                         }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Disable fastforward during rewind")
-                                shortcut: "Alt+F"
-                                checkable: true
-                                enabled: root.connected
-                                checked: root.state.rewindFastforward === false
-                                onTriggered: backend.setEditorOptions({rewindFastforward: !checked})
-                            }
+                        StateSlotMenu {
+                            title: qsTr("Load State")
+                            selectSlot: slot => backend.loadState(slot)
                         }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Autopause on markers")
-                                shortcut: "Alt+A"
-                                checkable: true
-                                enabled: root.connected
-                                checked: root.state.markerPause === true
-                                onTriggered: backend.setEditorOptions({markerPause: checked})
-                            }
-                        }
-                        MenuItem {
-                            action: Action {
-                                text: qsTr("Move markers on frame addition or removal")
-                                shortcut: "Alt+M"
-                                checkable: true
-                                enabled: root.connected
-                                checked: root.state.markerMove === true
-                                onTriggered: backend.setEditorOptions({markerMove: checked})
-                            }
+                        StateSlotMenu {
+                            title: qsTr("Load Branch")
+                            selectSlot: slot => backend.loadBranch(slot)
                         }
                     }
                 }
@@ -1187,6 +1189,7 @@ ApplicationWindow {
                         required property int column
                         required property int value
                         required property bool recorded
+                        required property var display
                         readonly property bool current: row === root.playheadFrame
                         readonly property bool past: recorded && row < root.playheadFrame
                         readonly property bool canRewind: past && (root.state.rootFrame ?? 0) > 0 && row >= root.state.rootFrame
@@ -1218,7 +1221,7 @@ ApplicationWindow {
                             text: plusColumn
                                   ? ""
                                   : (column === 0
-                                     ? (value > 0 ? (value === 10 ? "B" : String(value)) : "")
+                                     ? display
                                      : (column === 1 ? String(row)
                                                      : (!recorded && !painting ? "" : (isBoolean ? (shownValue ? "●" : "") : String(shownValue)))))
                             color: current ? theme.foreground
@@ -1618,28 +1621,28 @@ ApplicationWindow {
                                 text: {
                                     if (backend.stopUnconfirmed)
                                         return qsTr("Game exit unconfirmed")
-                                    if (backend.stopTimedOut && root.state.status === 3)
+                                    if (backend.stopTimedOut && root.state.statusName === "quitting")
                                         return qsTr("Force stop game")
                                     if (backend.gameStopping)
                                         return backend.stopTimedOut
                                             ? qsTr("Waiting for game to exit…") : qsTr("Stopping…")
                                     if (backend.sessionStarting || (backend.sessionRunning && !backend.connected))
                                         return qsTr("Connecting…")
-                                    if (!backend.sessionRunning || root.state.status === 0)
+                                    if (!backend.sessionRunning || root.state.statusName === "inactive")
                                         return qsTr("Start")
-                                    if (root.state.status === 1)
+                                    if (root.state.statusName === "starting")
                                         return qsTr("Starting…")
                                     return qsTr("Stop")
                                 }
                                 enabled: backend.gameStopping
-                                         ? backend.stopTimedOut && backend.connected && root.state.status === 3
+                                         ? backend.stopTimedOut && backend.connected && root.state.statusName === "quitting"
                                          : !backend.sessionStarting && (!backend.sessionRunning
-                                             || (backend.connected && (root.state.status === 0 || root.state.status === 2)))
-                                highlighted: !backend.gameStopping && (!backend.sessionRunning || root.state.status === 0)
+                                             || (backend.connected && (root.state.statusName === "inactive" || root.state.statusName === "active")))
+                                highlighted: !backend.gameStopping && (!backend.sessionRunning || root.state.statusName === "inactive")
                                 onClicked: {
                                     if (backend.stopTimedOut)
                                         forceStopDialog.open()
-                                    else if (!backend.sessionRunning || root.state.status === 0)
+                                    else if (!backend.sessionRunning || root.state.statusName === "inactive")
                                         root.startSession("")
                                     else
                                         backend.stopGame()
@@ -1664,9 +1667,13 @@ ApplicationWindow {
                             }
                             SquareComboBox {
                                 objectName: "sessionSpeed"
+                                readonly property var divisors: [1, 2, 4, 8]
+                                readonly property int divisor: root.state.speedDivisor ?? 1
                                 model: [qsTr("100% (normal speed)"), qsTr("50%"), qsTr("25%"), qsTr("12%")]
+                                currentIndex: divisors.indexOf(divisor)
+                                displayText: currentIndex < 0 ? (100 / divisor).toFixed(2) + "%" : currentText
                                 enabled: root.activeGame
-                                onActivated: backend.setSpeed([1, 2, 4, 8][index])
+                                onActivated: backend.setSpeed(divisors[index])
                             }
                             SquareButton {
                                 text: root.activeGame ? qsTr("Attach with GDB") : qsTr("Launch with GDB")
@@ -1806,14 +1813,14 @@ ApplicationWindow {
                                     spacing: 8
                                     SquareCheckBox {
                                         text: qsTr("Movie recording")
-                                        checked: root.activeGame ? root.state.recording !== 0 : root.recordingEnabled
+                                        checked: root.activeGame ? root.state.recordingName !== "none" : root.recordingEnabled
                                         enabled: root.canConfigureGame
                                         onToggled: root.recordingEnabled = checked
                                     }
                                     Label { text: qsTr("Movie status"); height: 36; verticalAlignment: Text.AlignVCenter }
                                     SquareRadioButton {
                                         text: qsTr("Recording")
-                                        checked: root.activeGame ? root.state.recording === 1 : root.recording
+                                        checked: root.activeGame ? root.state.recordingName === "recording" : root.recording
                                         enabled: root.activeGame ? root.hasMovie : root.recordingEnabled && root.canConfigureGame
                                         onToggled: if (checked) {
                                             if (root.activeGame) backend.setRecording(true)
@@ -1822,7 +1829,7 @@ ApplicationWindow {
                                     }
                                     SquareRadioButton {
                                         text: qsTr("Playback")
-                                        checked: root.activeGame ? root.state.recording === 2 : !root.recording
+                                        checked: root.activeGame ? root.state.recordingName === "playback" : !root.recording
                                         enabled: root.activeGame ? root.hasMovie : root.recordingEnabled && root.canConfigureGame
                                         onToggled: if (checked) {
                                             if (root.activeGame) backend.setRecording(false)
@@ -2010,7 +2017,7 @@ ApplicationWindow {
                 SquareButton { text: qsTr("Cancel"); onClicked: forceStopDialog.close() }
                 SquareButton {
                     text: qsTr("Force stop game")
-                    enabled: backend.stopTimedOut && backend.connected && root.state.status === 3
+                    enabled: backend.stopTimedOut && backend.connected && root.state.statusName === "quitting"
                     onClicked: {
                         backend.forceStopGame()
                         forceStopDialog.close()
@@ -2279,6 +2286,56 @@ ApplicationWindow {
                         root.editFrames("insert", insertFrameCount.value)
                         insertFramesDialog.close()
                     }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        Material.roundedScale: Material.NotRounded
+        id: runToFrameDialog
+        objectName: "runToFrameDialog"
+        title: qsTr("Run to frame")
+        modal: true
+        width: 360
+        height: 160
+        anchors.centerIn: Overlay.overlay
+        readonly property double targetFrame: Number(runFrameInput.text)
+
+        function run() {
+            if (!runFrameConfirm.enabled)
+                return
+            backend.runToFrame(targetFrame)
+            close()
+        }
+
+        onOpened: {
+            runFrameInput.forceActiveFocus()
+            runFrameInput.selectAll()
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            SquareTextField {
+                id: runFrameInput
+                objectName: "runFrameInput"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Frame")
+                Accessible.name: placeholderText
+                inputMethodHints: Qt.ImhDigitsOnly
+                validator: RegularExpressionValidator { regularExpression: /[0-9]+/ }
+                onAccepted: runToFrameDialog.run()
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 8
+                SquareButton { text: qsTr("Cancel"); onClicked: runToFrameDialog.close() }
+                SquareButton {
+                    id: runFrameConfirm
+                    text: qsTr("Run")
+                    enabled: root.activeGame && root.hasMovie && runFrameInput.acceptableInput
+                             && runToFrameDialog.targetFrame <= 2147483647
+                    onClicked: runToFrameDialog.run()
                 }
             }
         }

@@ -18,7 +18,7 @@ CONTROL_HEIGHT = 36
 BODY_FONT = 14
 SETTINGS = ("runtime", "movie", "input", "audio", "video", "debug", "game-specific", "paths")
 POPUP_SCENES = {"main-menu": 1, "editor-menu": 1, "fast-forward-submenu": 2, "expanded-dropdown": 2,
-                "notices": 1}
+                "notices": 1, "run-to-frame": 1}
 MAIN_ANCHORS = ("mainMenuBar", "editorMenuBar", "inputHeader", "inputTable", "mainStatusBar",
                 "gamePreviewPane", "gamePreviewAnchor", "sessionControls", "sessionToolbar", "sessionForms",
                 "gameForm", "movieForm", "generalForm")
@@ -306,7 +306,7 @@ def check(path, size=None):
         if scene.startswith("settings-") and snapshot["evidence"].get("settingsTab") != SETTINGS.index(page):
             fail("requested settings tab is not visible and ready")
 
-        expected_dialog = scene in surfaces - {"main-window", "input-editor"}
+        expected_dialog = scene in (surfaces - {"main-window", "input-editor"}) | {"run-to-frame"}
         popups = snapshot["popups"]
         if len(popups) != POPUP_SCENES.get(scene, int(expected_dialog)):
             fail("unexpected count of opened popups")
@@ -342,7 +342,7 @@ def check(path, size=None):
     return not failures
 
 
-def fixture_result(request, game, playhead, edits, revision):
+def fixture_result(request, game, playhead, edits, revision, savestate_frames):
     # Native SingleInput keyboard (X11 keysyms), and four controllers' six axes.
     keys = [dict(type=0, which=ord(key), description=key.upper(), defaultDescription=key.upper())
             for key in "abcdefghijklmnopqrstuvwxyz"]
@@ -365,8 +365,7 @@ def fixture_result(request, game, playhead, edits, revision):
         return {"rows": rows}
     if command == "editor.events.get":
         return {"frame": request["frame"], "events": [], "choices": {"0": keys}}
-    choices = [dict(label=key["description"], binding=key["description"],
-                    bindingParts=[key["description"]]) for key in keys]
+    choices = [dict(label=key["description"], binding=key["description"]) for key in keys]
     thresholds = [-1] * 10
     preferences = dict.fromkeys(("preventSavefiles", "virtualSteam", "warpMouse", "preventMouseWarp",
                                  "audioMute", "audioDisabled", "osd", "osdEncode", "openglSoft",
@@ -381,11 +380,13 @@ def fixture_result(request, game, playhead, edits, revision):
     return {
         "state": {"status": 2 if playhead >= 0 else 0, "frame": max(0, playhead),
                   "paused": True, "gamePath": game, "movieFrames": frames, "movieLoaded": True,
-                  "editorRevision": revision,
+                  "editorRevision": revision, "savestateFrames": savestate_frames,
                   "forceSoftwareRendering": False, "muteAudio": False},
         "inputs.meta": {"frameCount": frames, "columns": columns},
         "inputs.available": {"inputs": columns},
-        "inputs.mapping.get": {"groups": [[{"label": "Pause", "binding": "Pause", "bindingParts": ["Pause"]}],
+        "inputs.mapping.get": {"groups": [[{"label": "Save State 1", "binding": "Shift+F1"},
+                                          {"label": "Load State 1", "binding": "F1"},
+                                          {"label": "Toggle Read/Write", "binding": ""}],
                                          choices, [], [], [], []]},
         "markers.list": {"markers": []},
         "movie.annotations.get": {"text": "Geometry fixture"},
@@ -411,11 +412,13 @@ def fixture_result(request, game, playhead, edits, revision):
     }[command]
 
 
-def serve_fixture(server, game):
+def serve_fixture(server, game, editor_controls):
     connection, _ = server.accept()
     playhead = -1
     edits = {}
     revision = 0
+    savestate_frames = [-1] * 10
+    savestate_frames[4] = savestate_frames[9] = 12344
     with connection, connection.makefile("rb") as stream:
         try:
             for line in stream:
@@ -423,8 +426,14 @@ def serve_fixture(server, game):
                 response = {"id": request["id"]}
                 event = None
                 try:
-                    if request["cmd"] == "control.frameAdvance":
-                        playhead = {-1: 47, 47: 48, 48: 122, 122: 12345}[playhead]
+                    if request["cmd"] == "control.runToFrame":
+                        playhead = request["frame"]
+                        editor_controls.append((request["cmd"], playhead))
+                        response.update(ok=True, result={})
+                    elif request["cmd"] in ("control.save", "control.load", "control.loadBranch"):
+                        editor_controls.append((request["cmd"], request["slot"]))
+                        if request["cmd"] == "control.save":
+                            savestate_frames[request["slot"] - 1] = playhead
                         response.update(ok=True, result={})
                     elif request["cmd"] == "inputs.set":
                         assert request["column"] == 0 and request["type"] == 0 and request["which"] == ord("a")
@@ -445,7 +454,8 @@ def serve_fixture(server, game):
                     elif request["cmd"] == "editor.frames" and request["op"] == "truncate":
                         response.update(ok=False, error="Fixture received an unexpected truncate")
                     else:
-                        response.update(ok=True, result=fixture_result(request, game, playhead, edits, revision))
+                        response.update(ok=True, result=fixture_result(request, game, playhead, edits, revision,
+                                                                       savestate_frames))
                 except KeyError:
                     response.update(ok=False, error=f"geometry fixture does not implement {request['cmd']}")
                 if event:
@@ -472,10 +482,11 @@ def run(binary, directory):
         environment = {key: value for key, value in os.environ.items() if not key.startswith("TASUI_")}
         environment.update(QT_QPA_PLATFORM="offscreen", QT_QPA_PLATFORMTHEME="",
                            QT_QUICK_BACKEND="software", XDG_CONFIG_HOME=str(config), XDG_DATA_HOME=str(config))
+        editor_controls = []
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
             server.bind(str(peer))
             server.listen()
-            thread = Thread(target=serve_fixture, args=(server, game), daemon=True)
+            thread = Thread(target=serve_fixture, args=(server, game, editor_controls), daemon=True)
             thread.start()
             try:
                 result = subprocess.run([binary, width, height, str(snapshot), str(peer), game],
@@ -491,6 +502,12 @@ def run(binary, directory):
             print(f"geometry {size}: no snapshot produced", file=sys.stderr)
             okay = False
         okay = result.returncode == 0 and okay
+        expected_controls = [("control.runToFrame", frame) for frame in (47, 48, 122, 12345)]
+        expected_controls += [("control.save", 5), ("control.load", 5), ("control.loadBranch", 10),
+                              ("control.runToFrame", 12500)]
+        if editor_controls != expected_controls:
+            print(f"geometry {size}: expected editor controls {expected_controls}, got {editor_controls}", file=sys.stderr)
+            okay = False
     return okay
 
 

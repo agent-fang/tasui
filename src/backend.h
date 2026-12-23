@@ -13,8 +13,12 @@
 
 #include <functional>
 
+#include "adapters/clipboard_archive.h"
+#include "adapters/hktas_observer.h"
 #include "hyprpreview.h"
 #include "inputmodel.h"
+#include "protocol/backend_error.h"
+#include "protocol/protocol_contract.h"
 class QClipboard;
 class QLocalSocket;
 class QJSEngine;
@@ -30,6 +34,8 @@ class Backend : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(InputModel *inputModel READ inputModel CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(QVariantMap lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(QVariantMap backendInfo READ backendInfo NOTIFY backendInfoChanged)
     Q_PROPERTY(QString alertText READ alertText NOTIFY alertChanged)
     Q_PROPERTY(QString initialGame READ initialGame CONSTANT)
     Q_PROPERTY(QString initialMovie READ initialMovie CONSTANT)
@@ -55,6 +61,7 @@ class Backend : public QObject
     Q_PROPERTY(QVariantList inputMappings READ inputMappings NOTIFY inputMappingsChanged)
     Q_PROPERTY(bool inputClipboardAvailable READ inputClipboardAvailable NOTIFY inputClipboardChanged)
     Q_PROPERTY(QVariantList inputClips READ inputClips NOTIFY inputClipsChanged)
+    Q_PROPERTY(QVariantMap hktasStatus READ hktasStatus NOTIFY hktasStatusChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -68,6 +75,9 @@ public:
     bool connected() const;
     InputModel *inputModel() const { return m_inputModel; }
     QString error() const { return m_error; }
+    QVariantMap lastError() const { return m_lastError.toVariantMap(); }
+    QVariantMap backendInfo() const { return m_backendCapabilities.toVariantMap(m_backendSource); }
+    Q_INVOKABLE bool hasCapability(const QString &capability) const;
     QString initialGame() const { return m_initialGame; }
     QString initialMovie() const { return m_initialMovie; }
     QVariantList markers() const { return m_markers; }
@@ -92,12 +102,14 @@ public:
     QVariantList controllerInputs() const { return m_controllerInputs; }
     QVariantList inputMappings() const { return m_inputMappings; }
     bool inputClipboardAvailable() const;
-    QVariantList inputClips() const { return m_inputClips; }
+    QVariantList inputClips() const { return m_clipboardArchive.clips(); }
+    QVariantMap hktasStatus() const { return m_hktasObserver.status(); }
 
     void setInitialGame(const QString &path) { m_initialGame = path; }
     void setInitialMovie(const QString &path) { m_initialMovie = path; }
     void setScriptEngine(QJSEngine *engine);
-    Q_INVOKABLE void toolRequest(const QString &command, const QVariantMap &args, const QJSValue &callback);
+    Q_INVOKABLE void invokeTool(const QString &domain, const QString &action,
+                                const QVariantMap &args, const QJSValue &callback);
     Q_INVOKABLE QString localFilePath(const QUrl &url) const;
 
     Q_INVOKABLE void setPreviewRect(const QRect &rect, bool controlsActive) { m_preview.setRect(rect, controlsActive); }
@@ -154,10 +166,11 @@ public:
     Q_INVOKABLE void setInputFlag(int column, const QString &flag, bool on);
     Q_INVOKABLE void setRealtime(int sec, int nsec);
     Q_INVOKABLE void seek(int frame);
+    Q_INVOKABLE void runToFrame(int frame);
     Q_INVOKABLE void clearAlert() { m_alertText.clear(); emit alertChanged(); }
+    Q_INVOKABLE void ingestHktasLine(const QString &line) { handleHktasLine(line); }
     Q_INVOKABLE QString translateDisplay(const QString &source) const;
     Q_INVOKABLE QString inputDisplayName(const QVariantMap &input) const;
-    Q_INVOKABLE QString mappingDisplayBinding(const QVariantMap &mapping) const;
     Q_INVOKABLE void requestAvailableInputs();
     Q_INVOKABLE void addColumn(int type, int which, const QString &description, const QJSValue &callback = {});
     Q_INVOKABLE void loadFrameEvents(int frame, const QJSValue &callback);
@@ -193,6 +206,8 @@ signals:
     void sessionRunningChanged();
     void connectedChanged();
     void errorChanged();
+    void lastErrorChanged();
+    void backendInfoChanged();
     void pathBrowsed(const QString &kind, const QString &path);
     void markersChanged();
     void availableInputsChanged();
@@ -217,6 +232,7 @@ signals:
     void movieOverwriteRequested(const QString &path);
     void encodeOverwriteRequested(const QString &path);
     void movieOpened(const QString &path);
+    void hktasStatusChanged();
 
 private:
     using Callback = std::function<void(const QJsonObject &)>;
@@ -228,16 +244,26 @@ private:
     void request(const QString &command, const QJsonObject &args = {}, Callback callback = {},
                  bool reportError = true);
     void handleLine(const QByteArray &line);
+    void handleProcessOutput(const QByteArray &chunk);
+    void handleHktasLine(const QString &line);
+    void resetHktasStatus();
+    void appendAlert(const QString &text);
     void onSocketConnected();
+    void beginHandshake();
+    void continueAfterHandshake();
     void startConnectedGame();
     void applyStartSettings(QList<QPair<QString, QJsonObject>> steps, qsizetype index);
     void sendStartGame(const QString &overwritePath = {});
     void setGameStartPending(bool pending);
     Callback replyForScript(const QJSValue &callback, Callback before = {});
+    void loadPreference(const QString &command, QVariantMap *target,
+                        void (Backend::*changed)(), bool onlyWhenChanged = false);
     void savePreference(const QString &command, const QVariantMap &settings,
                         const QJSValue &callback, void (Backend::*readBack)());
+    void browsePath(const QString &kind, const QString &title, const QString &extension = {});
     void refreshEditorData();
     void setError(const QString &error);
+    void setStructuredError(const TasUI::Protocol::BackendError &error);
     void pollState();
     void syncInputs(bool growing);
     void fetchChunk(int generation, int start, int total);
@@ -246,7 +272,6 @@ private:
     void launchSession(const QVariantMap &options);
     bool eventFilter(QObject *object, QEvent *event) override;
     void requestInputMapping(const QString &command, const QJsonObject &args = {});
-    bool storeInputClips(QVariantList clips);
     int editorKeysym(int qtKey, int nativeVirtualKey, const QString &text, bool pressed) const;
 
     InputModel *m_inputModel;
@@ -258,6 +283,7 @@ private:
     QTimer *m_stopTimer;
     StopProgress m_stopProgress = StopProgress::Idle;
     struct PendingRequest {
+        QString operation;
         Callback callback;
         bool reportError = true;
     };
@@ -269,8 +295,15 @@ private:
     int m_lastFrameCount = -1;
     int m_loadedInputFrames = 0;
     bool m_inputMetaDirty = true;
+    // -1: idle; 0: waiting for pause; >0: the one-frame destination.
+    qint64 m_stepTarget = -1;
     QVariantMap m_state;
     QString m_error;
+    TasUI::Protocol::BackendError m_lastError;
+    TasUI::Protocol::BackendCapabilities m_backendCapabilities;
+    QString m_backendSource;
+    bool m_handshakeComplete = false;
+    bool m_protocolRejected = false;
     QString m_initialGame;
     QString m_initialMovie;
     QString m_runtimeDir;
@@ -308,7 +341,10 @@ private:
     QVariantList m_controllerInputs;
     QVariantList m_inputMappings;
     QClipboard *m_clipboard = nullptr;
-    QVariantList m_inputClips;
+    TasUI::Adapters::HktasObserver m_hktasObserver;
+    QByteArray m_processLogBuffer;
+    QStringList m_recentProcessErrors;
+    TasUI::Adapters::ClipboardArchive m_clipboardArchive;
     int m_lastQtKey = 0;
     int m_lastNativeVirtualKey = 0;
     QString m_lastKeyText;
